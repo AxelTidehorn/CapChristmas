@@ -54,28 +54,24 @@ def _card_body() -> str:
                 dots.append(f'<circle cx="{x:.2f}" cy="{y:.2f}" r=".6"/>')
     dots = f'<g fill="#000">{"".join(dots)}</g>'
     return f'''{"".join(_circle(x, y, i == 0) for i, (x, y) in enumerate(CENTERS))}
-{_rule(cx, 10.5, 46)}
-<text x="{cx}" y="17.5" text-anchor="middle" font-size="4.6" font-style="italic" letter-spacing=".4" fill="#000">rita din tomte inuti ramen</text>
-{_rule(cx, 21.5, 46)}
+{_rule(cx, 16, 46)}
 <rect x="{fx}" y="{fy}" width="{fw}" height="{fh}" rx="9" fill="none" stroke="#000" stroke-width=".6"/>
 <rect x="{fx + 1.6}" y="{fy + 1.6}" width="{fw - 3.2}" height="{fh - 3.2}" rx="7.5" fill="none" stroke="#000" stroke-width=".2"/>
 {dots}
 <rect x="{ix}" y="{iy}" width="{iw}" height="{ih}" rx="3" fill="none" stroke="#000" stroke-width=".35"/>
 {flakes}{mid}
-<text x="{nx}" y="{ny - 1.6}" font-size="3.2" font-style="italic" fill="#000">Namn:</text>
 <rect x="{nx}" y="{ny}" width="{nw}" height="{nh}" rx="3" fill="none" stroke="#000" stroke-width=".4"/>
-<rect x="{nx - 1}" y="{ny - 1}" width="{nw + 2}" height="{nh + 2}" rx="4" fill="none" stroke="#000" stroke-width=".15"/>
-<text x="{cx}" y="203" text-anchor="middle" font-size="2" fill="#000">håll alla fyra cirklar synliga när du fotar</text>'''
+<rect x="{nx - 1}" y="{ny - 1}" width="{nw + 2}" height="{nh + 2}" rx="4" fill="none" stroke="#000" stroke-width=".15"/>'''
 
 
 def sheet_svg() -> str:
     """Ett kort (halv A4)."""
-    return f'<svg xmlns="http://www.w3.org/2000/svg" width="{CARD[0]}mm" height="{CARD[1]}mm" viewBox="0 0 {CARD[0]} {CARD[1]}" font-family="Georgia,\'Times New Roman\',serif"><rect width="{CARD[0]}" height="{CARD[1]}" fill="#fff"/>{_card_body()}</svg>'
+    return f'<svg xmlns="http://www.w3.org/2000/svg" width="{CARD[0]}mm" height="{CARD[1]}mm" viewBox="0 0 {CARD[0]} {CARD[1]}" ><rect width="{CARD[0]}" height="{CARD[1]}" fill="#fff"/>{_card_body()}</svg>'
 
 
 def print_svg() -> str:
     """A4 liggande med två kort; klipp längs den streckade mittlinjen."""
     w = CARD[0]
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="297mm" height="210mm" viewBox="0 0 297 210" font-family="Georgia,\'Times New Roman\',serif">'
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="297mm" height="210mm" viewBox="0 0 297 210" >'
             f'<rect width="297" height="210" fill="#fff"/><g>{_card_body()}</g><g transform="translate({w} 0)">{_card_body()}</g>'
             f'<path d="M{w} 0V210" stroke="#000" stroke-width=".2" stroke-dasharray="2 2"/></svg>')
