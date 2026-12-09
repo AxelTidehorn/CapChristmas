@@ -193,8 +193,9 @@ def test_api_flow_draft_regenerate_lock(tmp_path, monkeypatch):
 # ---------- show ----------
 
 def _result(n=8):
+    dist = {"hat_direction": {"tip_falls_right": 6, "upright": 2}, "beard_length": {"mean": 50, "min": 10, "max": 90, "p25": 30, "p75": 70}, "secret": {"x": 1}}
     rk = [{"id": f"t{i:03d}", "rank": 1 if i < 2 else i + 1, "distance": i / 10, "tied": i < 2} for i in range(n)]
-    return {"ranking": rk}
+    return {"ranking": rk, "distribution": dist}
 
 
 def test_show_state_machine_manual_after_reveal_and_no_early_leak():
@@ -203,8 +204,11 @@ def test_show_state_machine_manual_after_reveal_and_no_early_leak():
     assert view(p, None)["ready"] is False
     v = view(p, res); assert v["phase"] == "standby" and "winners" not in v and "ranking" not in v
     p.act("start", n); assert view(p, res)["phase"] == "composite"
-    now[0] += 6; v = view(p, res); assert v["phase"] == "composite" and "winners" not in v and "candidates" not in v
-    now[0] += 2; v = view(p, res); assert v["phase"] == "identify" and "candidates" not in v and len(v["order"]) == n
+    now[0] += 6; v = view(p, res); assert v["phase"] == "composite" and "winners" not in v and "candidates" not in v and "distribution" not in v
+    now[0] += 2; v = view(p, res); assert v["phase"] == "profile" and "candidates" not in v and len(v["order"]) == n
+    assert set(v["distribution"]) == {"hat_direction", "beard_length"} and "winners" not in v and "ranking" not in v  # bara valda fält, inget om bidrag
+    now[0] += 3600; assert view(p, res)["phase"] == "profile"  # profilen är manuell
+    p.act("advance", n); assert view(p, res)["phase"] == "identify"
     now[0] += durations(n)["identify"]; v = view(p, res)
     assert v["phase"] == "narrowing" and len(v["candidates"]) == 5 and "winners" not in v
     p.act("pause", n); now[0] += 100; v = view(p, res); assert v["phase"] == "narrowing" and not v["running"]  # pausad flyttas inte
@@ -300,3 +304,9 @@ def test_thumb_endpoint(tmp_path, monkeypatch):
     r = t.get("/api/thumbs/t001"); assert r.status_code == 200
     assert max(Image.open(io.BytesIO(r.content)).size) == 320
     assert t.get("/api/thumbs/..%2Fx").status_code == 404 and t.get("/api/thumbs/nope").status_code == 404
+
+
+def test_distribution_numeric_has_spread_and_cats_count():
+    a = [base_features(nose_size=v, hat_direction="upright" if v < 80 else "tip_falls_left") for v in (10, 30, 50, 70, 90)]
+    d = features.distribution(a)
+    assert d["nose_size"] == {"mean": 50, "min": 10, "max": 90, "p25": 30, "p75": 70} and d["hat_direction"] == {"tip_falls_left": 1, "upright": 4}

@@ -78,7 +78,7 @@ async function poll(){
  showDraft();
 }
 document.querySelectorAll('#ctl [data-a]').forEach(b=>b.onclick=async()=>{await j('/api/show/'+b.dataset.a,{method:'POST'});showPhase()});
-const PH={standby:'väntläge',composite:'composite',identify:'identify',narrowing:'narrowing',reveal:'avslöjande (manuell från hit)',top5:'topp 5',deviant:'mest avvikande',gallery:'galleri / ranking'};
+const PH={standby:'väntläge',composite:'composite',profile:'profil / fördelning (manuell)',identify:'identify',narrowing:'narrowing',reveal:'avslöjande (manuell från hit)',top5:'topp 5',deviant:'mest avvikande',gallery:'galleri / ranking'};
 async function showPhase(){const r=await j('/api/show');$('ph').textContent=(PH[r.phase]||r.phase)+(r.running||r.duration==null?'':' (pausad)')}
 setInterval(()=>{if(!$('ctl').classList.contains('hide'))showPhase().catch(()=>{})},1000);
 async function showDraft(){

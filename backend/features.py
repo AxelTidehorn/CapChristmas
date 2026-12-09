@@ -145,9 +145,13 @@ def consensus(passes: list[dict]) -> dict:
 
 
 def distribution(analyses: list[dict]) -> dict:
-    """Rådata bakom profilen, för transparens i resultatet."""
-    return {k: ({"mean": sum(a[k] for a in analyses) / len(analyses)} if FIELDS[k][0] == "num"
-                else dict(sorted(Counter(a[k] for a in analyses).items()))) for k in FIELDS}
+    """Rådata bakom profilen, för transparens/visning: tal → medel, min, max, kvartiler; kategorier/ja-nej → antal."""
+    out = {}
+    for k, (t, _, _, _) in FIELDS.items():
+        v = sorted(a[k] for a in analyses) if t == "num" else None
+        out[k] = ({"mean": sum(v) / len(v), "min": v[0], "max": v[-1], "p25": v[(len(v) - 1) // 4], "p75": v[(3 * (len(v) - 1)) // 4]} if v
+                  else dict(sorted(Counter(a[k] for a in analyses).items())))
+    return out
 
 
 # Delkredit för "nästan rätt" kategorier: 1 - kredit = avstånd. Startvärden, ej kalibrerade mot verkliga data.

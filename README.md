@@ -25,8 +25,9 @@ Kod: `services/openai_service.py` (all OpenAI-kontakt, modeller via env: `OPENAI
 ## Show (`/show`)
 Projektorvy som bara läser det **låsta** resultatet (`/api/show`). Tillståndet ligger på servern (i minnet, nollställs vid omstart) och vyn pollar var 0,7 s, så omladdning är säker.
 
-Faser: standby (bara titel) → composite → identify → narrowing → **reveal → topp 5 → mest avvikande → galleri**.
-- Uppbyggnaden (composite → narrowing) går på timer och kan pausas. **Från avslöjandet och framåt byter du steg själv.** Genomsnittstomten står kvar i alla vyer efter avslöjandet.
+Faser: standby (bara titel) → composite → **profil** → identify → narrowing → **reveal → topp 5 → mest avvikande → galleri**.
+- **Profil** visar Genomsnittstomten bredvid fördelningen bakom den: stapel per kategori (utsnitt, mössans riktning, näsform, uttryck, säck, glasögon: andel av bidragen, det som valdes fetmarkerat) och spridning för tal (mössans storlek, skäggets längd, skicklighet, färgläggning: mittersta hälften, min–max och medelvärde). Fasen är manuell. Servern skickar bara fördelningen, aldrig något om enskilda bidrag.
+- Identify och narrowing går på timer och kan pausas; composite går på timer men stannar i profilen. **Från profilen och från avslöjandet och framåt byter du steg själv.** Genomsnittstomten står kvar i alla vyer efter avslöjandet.
 - Styrning: knapparna på `/` (Start, Bakåt, Nästa, Pausa, Fortsätt, Spela om, Återställ, visar aktuell fas) eller tangenter i `/show`-fönstret: mellanslag/→ nästa, ← bakåt, P paus. Återställ finns inte på tangentbordet.
 - Composite: teckningarna dyker upp som ett rutnät (kontaktark) med en skanlinje, tiles flyger in mot mitten och Genomsnittstomten (AI) tonas in. Allt är en ren funktion av tiden, så paus, bakåt och omladdning fungerar. Rutnätet använder miniatyrer (`/api/thumbs/{id}`, 320 px).
 - Matchning: under identify och narrowing visas en röd **NO MATCH** som pulsar mjukt per bild (inget hårt blink, minst 0,35 s per bild); vid avslöjandet visas ett grönt **MATCH** med grön glöd på vinnaren. NO MATCH är teater och ingen mätning: samma teckning som senare vinner visas också med NO MATCH tidigare, eftersom vinnaren annars skulle avslöjas i förtid.

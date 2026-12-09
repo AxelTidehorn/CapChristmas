@@ -30,6 +30,11 @@
  .flag.no{background:rgba(205,25,25,.9)} .flag.yes{background:rgba(25,150,70,.94);opacity:1;animation:pop .5s ease-out}
  @keyframes pop{from{transform:scale(1.5);opacity:0}to{transform:scale(1);opacity:1}}
  .tile{position:absolute;background:#fff;border:1px solid #8a6d2a;object-fit:contain;opacity:0;will-change:transform,opacity}
+ .tr{display:grid;grid-template-columns:19vw 1fr;grid-template-rows:auto auto;column-gap:1.2vw;margin:1.3vh 0;font-size:1.7vh;letter-spacing:.12em}
+ .tr>span{grid-row:1/3;align-self:center;color:#c9a24a}
+ .tr .bar,.tr .rg{height:2.2vh;display:flex;background:#1a1d12;border:1px solid #5d4a1e;position:relative} .tr .bar i{display:block;height:100%}
+ .tr .rg i{position:absolute;top:35%;height:30%;background:#5d4a1e} .tr .rg b{position:absolute;top:10%;height:80%;background:#c9a24a;opacity:.55} .tr .rg em{position:absolute;top:-25%;height:150%;width:3px;background:var(--ok);margin-left:-1px}
+ .tr u{text-decoration:none;font-size:1.5vh;color:#a8956a;letter-spacing:.06em;margin-top:.3vh} .tr u .top{color:var(--g);font-weight:bold}
  #area{position:relative;width:84vw;height:70vh}
  #area .scanx{position:absolute;top:0;bottom:0;width:2px;background:var(--g);opacity:.75}
  #area .ctr{position:absolute;left:50%;top:50%;width:min(68vh,40vw);aspect-ratio:1;margin:calc(min(68vh,40vw)/-2) 0 0 calc(min(68vh,40vw)/-2);opacity:0;background:#fff;border:1px solid #8a6d2a}
@@ -58,6 +63,19 @@ async function poll(){
 }
 const el=()=>S?S.elapsed+(S.running?(performance.now()-t0)/1000:0):0;
 
+const SV={body_extent:{full_body:'helkropp',three_quarter:'3/4-kropp',half_body:'halvkropp',head_and_shoulders:'huvud + axlar',face_only:'bara ansikte'},
+ hat_direction:{upright:'rakt upp',tip_falls_left:'hänger vänster',tip_falls_right:'hänger höger',tip_falls_forward:'hänger framåt',tip_points_left:'pekar vänster',tip_points_right:'pekar höger',other:'annat',none:'ingen mössa'},
+ nose_shape:{round:'rund',triangular:'triangel',oval:'oval',line:'streck',other:'annan',none:'ingen'},
+ expression:{happy:'glad',neutral:'neutral',grumpy:'butter',surprised:'förvånad',other:'annat'},
+ has_sack:{true:'säck',false:'ingen säck'},glasses:{true:'glasögon',false:'inga glasögon'}};
+const TRAITS=[['body_extent','UTSNITT'],['hat_direction','MÖSSANS RIKTNING'],['hat_size','MÖSSANS STORLEK','liten','stor'],['nose_shape','NÄSFORM'],['beard_length','SKÄGGETS LÄNGD','kort','långt'],
+ ['expression','UTTRYCK'],['has_sack','SÄCK'],['glasses','GLASÖGON'],['skill_level','RITSKICKLIGHET','barnslig','skicklig'],['fill_neatness','FÄRGLÄGGNING','slarvig','noggrann']];
+const SEG=['#f2d58a','#c9a24a','#8a6d2a','#5d4a1e','#3d3114'];
+function traitRow([k,label,lo,hi],D){
+ const d=D[k]; if(!d)return '';
+ if(d.mean!==undefined){ const has=d.min!==undefined; return `<div class="tr"><span>${label}</span><div class="rg"><i style="left:${has?d.min:d.mean}%;width:${has?Math.max(.8,d.max-d.min):0}%"></i><b style="left:${d.p25??d.mean}%;width:${has?Math.max(.8,d.p75-d.p25):0}%"></b><em style="left:${d.mean}%"></em></div><u>${lo} ◂ ▸ ${hi}</u></div>`}
+ const tot=Object.values(d).reduce((a,b)=>a+b,0), es=Object.entries(d).sort((a,b)=>b[1]-a[1]||(a[0]<b[0]?-1:1)), nm=v=>(SV[k]||{})[v]||v;
+ return `<div class="tr"><span>${label}</span><div class="bar">${es.map(([v,c],i)=>`<i style="width:${c/tot*100}%;background:${SEG[Math.min(i,4)]}"></i>`).join('')}</div><u>${es.slice(0,3).map(([v,c],i)=>`<span${i?'':' class="top"'}>${nm(v)} ${Math.round(c/tot*100)} %</span>`).join(' · ')}</u></div>`}
 function layout(k,html){ if(kind!==k){kind=k;cache={};$('main').innerHTML=html} }
 
 function frame(){
@@ -69,6 +87,7 @@ function frame(){
  if(standby){kind=null;return}
  const e=el(), d=S.duration, p=d?Math.min(1,e/d):1, N=S.n;
  $('ph').textContent=S.phase.toUpperCase()+(S.running||S.duration==null?'':' — PAUSED');
+ const ref=w=>`<div class="frame" style="width:${w}"><img src="/api/average_ai.png"><div class="cap">GENOMSNITTSTOMTEN</div></div>`, REF=ref("min(60vh,26vw)");
  if(S.phase==='composite'){
   // Kontaktark: riktiga teckningar dyker upp i ett rutnät, flyger sedan in mot mitten och ersätts av den AI-genererade Genomsnittstomten.
   layout('comp',`<div id="area"><div class="scanx" id="sx"></div><div class="ctr" id="ctr"><img src="/api/average_ai.png"></div><div class="cap" id="cap" style="bottom:-6vh"></div></div>`);
@@ -91,6 +110,11 @@ function frame(){
  }
  const flash=(f)=>RM?1:(f<.12?f/.12:1-.8*(f-.12)/.88);  // mjuk puls per bild, ingen hård blink
  const noFlag=(f)=>{const o=flash(f),fl=$('flag'),fr=$('sub');fl.style.opacity=o;fr.style.boxShadow=`0 0 ${3*o}vh rgba(255,40,40,${.7*o})`;fr.style.borderColor=o>.3?'#ff3b3b':'#8a6d2a'};
+ if(S.phase==='profile'){
+  layout('prof',`${ref('min(56vh,24vw)')}<div style="width:58vw"><div class="sub" style="margin:0 0 1.5vh;text-align:left">GENOMSNITTSPROFIL — N=${N}</div>${TRAITS.map(t=>traitRow(t,S.distribution)).join('')}
+   <div style="font-size:1.4vh;color:#a8956a;margin-top:1.5vh">Stapel: andel av bidragen. Fet = det som valdes till Genomsnittstomten. Tal: ljus yta = mittersta hälften, smal linje = spridning, grön strek = medelvärde.</div></div>`);
+  $('l').textContent='PROFILE';$('r').textContent='';
+ }
  if(S.phase==='identify'){
   layout('id',`<div class="frame" id="sub"><img id="cur"><div class="scan"></div><div class="flag no" id="flag">NO MATCH</div><div class="cap" id="cap"></div></div><div class="frame"><img src="/api/average_ai.png"><div class="cap">REFERENCE</div></div>`);
   const i=Math.min(N-1,Math.floor(p*N)), id=S.order[i]; if(cache.cur!==id){cache.cur=id;$('cur').src=D(id)}
@@ -110,7 +134,6 @@ function frame(){
    <div class="frame win">${w.map((x,i)=>`<img src="${D(x.id)}" ${w.length>1?`style="width:${100/w.length}%;left:${i*100/w.length}%"`:''}>`).join('')}<div class="flag yes">MATCH</div></div>`);
   $('l').textContent='MATCH CONFIRMED';
  }
- const ref=w=>`<div class="frame" style="width:${w}"><img src="/api/average_ai.png"><div class="cap">GENOMSNITTSTOMTEN</div></div>`, REF=ref("min(60vh,26vw)");
  const card=(x,big)=>`<div class="it" style="width:${big?'24vw':'11.5vw'};text-align:center">${img(T(x.id))}<br>#${x.rank}${x.tied?' (delad)':''} ${x.id.toUpperCase()}<br>${x.distance.toFixed(3)}</div>`;
  if(S.phase==='top5'){
   layout('t5',REF+`<div><div class="sub" style="margin:0 0 2vh">TOPP 5 — LÄGST DISTANS</div><div style="display:flex;gap:1vw">${S.top5.map(x=>card(x)).join('')}</div></div>`);

@@ -3,7 +3,9 @@ import hashlib
 import time
 
 # Uppbyggnaden (composite → narrowing) går på timer; från och med reveal styr arrangören varje steg själv.
-PHASES = ["standby", "composite", "identify", "narrowing", "reveal", "top5", "deviant", "gallery"]
+# profile (fördelningen bakom Genomsnittstomten) är manuell: arrangören berättar och går vidare själv.
+PHASES = ["standby", "composite", "profile", "identify", "narrowing", "reveal", "top5", "deviant", "gallery"]
+PROFILE_FIELDS = ["body_extent", "hat_direction", "hat_size", "nose_shape", "beard_length", "expression", "has_sack", "glasses", "skill_level", "fill_neatness"]
 P = {n: i for i, n in enumerate(PHASES)}
 
 
@@ -62,6 +64,8 @@ def view(p: Presentation, result: dict | None) -> dict:
     phase = PHASES[p.i]
     out = {"ready": True, "phase": phase, "running": p.since is not None, "elapsed": p.elapsed(),
            "duration": durations(n).get(phase), "n": n, "order": order if p.i >= 1 else []}
+    if p.i >= P["profile"]:  # fördelningen bakom medeltomten; innehåller ingen information om enskilda bidrag eller vinnare
+        out["distribution"] = {k: result["distribution"][k] for k in PROFILE_FIELDS if k in result.get("distribution", {})}
     if p.i >= P["narrowing"]:  # kandidater i showordning, inte rankingordning
         top = {r["id"] for r in sorted(rk, key=lambda r: (r["rank"], r["id"]))[:5]}
         out["candidates"] = [i for i in order if i in top]
