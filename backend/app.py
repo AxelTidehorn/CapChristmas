@@ -7,6 +7,7 @@ from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageOps
 
 import pipeline
+from presentation import Presentation, view
 from services.openai_service import OpenAIService
 
 DATA = Path(os.getenv("CAPXMAS_DATA", Path(__file__).parent.parent / "data"))
@@ -88,6 +89,7 @@ def analyze():
         raise HTTPException(400, "Minst 2 teckningar krävs")
     for p in (RESULT, DRAFT, AVG, PIXAVG):
         p.unlink(missing_ok=True)
+    pres.reset()
 
     def prog(step, done, total):
         status.update(step=step, done=done, total=total)
@@ -130,6 +132,35 @@ def result():
     return json.loads(RESULT.read_text())
 
 
+pres = Presentation()
+
+
+def locked_result():
+    return json.loads(RESULT.read_text()) if RESULT.exists() else None
+
+
+@app.get("/api/show")
+def show_state():
+    return view(pres, locked_result())
+
+
+@app.post("/api/show/{action}")
+def show_action(action: str):
+    r = locked_result()
+    if r is None:
+        raise HTTPException(409, "Resultatet är inte låst än")
+    try:
+        pres.act(action, len(r["ranking"]))
+    except ValueError:
+        raise HTTPException(404, "Okänd åtgärd")
+    return view(pres, r)
+
+
+@app.get("/show")
+def show_page():
+    return FileResponse(Path(__file__).parent / "static" / "show.html")
+
+
 @app.get("/api/average_ai.png")
 def average():
     if not AVG.exists():
@@ -148,6 +179,7 @@ def average_pixel():
 def reset():
     for p in [*DRAW.glob("*.jpg"), *DATA.glob("average_ai_attempt*.png"), AVG, PIXAVG, RESULT, DRAFT, *(DATA / "analysis_cache").glob("*.json")]:
         p.unlink(missing_ok=True)
+    pres.reset()
     status.update(state="idle", step="", done=0, total=0, error=None)
     return {"ok": True}
 

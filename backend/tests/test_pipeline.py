@@ -188,3 +188,41 @@ def test_api_flow_draft_regenerate_lock(tmp_path, monkeypatch):
     assert t.post("/api/regenerate").status_code == 409  # låst
     assert t.get("/api/average_ai.png").status_code == 200 and t.get("/api/average_pixel.png").status_code == 200
     assert t.get("/api/drawings/..%2Fx").status_code == 404
+
+
+# ---------- show ----------
+
+def _result(n=8):
+    rk = [{"id": f"t{i:03d}", "rank": 1 if i < 2 else i + 1, "distance": i / 10, "tied": i < 2} for i in range(n)]
+    return {"ranking": rk}
+
+
+def test_show_state_machine_and_no_early_leak():
+    from presentation import Presentation, view, durations
+    now = [0.0]; p = Presentation(clock=lambda: now[0]); res = _result(); n = 8
+    assert view(p, None)["ready"] is False
+    v = view(p, res); assert v["phase"] == "standby" and "winners" not in v and "ranking" not in v
+    p.act("start", n); assert view(p, res)["phase"] == "composite"
+    now[0] += 6; v = view(p, res); assert v["phase"] == "composite" and "winners" not in v and "candidates" not in v
+    now[0] += 2; v = view(p, res); assert v["phase"] == "identify" and "candidates" not in v and len(v["order"]) == n
+    now[0] += durations(n)["identify"]; v = view(p, res)
+    assert v["phase"] == "narrowing" and len(v["candidates"]) == 5 and "winners" not in v
+    p.act("pause", n); now[0] += 100; v = view(p, res); assert v["phase"] == "narrowing" and not v["running"]  # pausad flyttas inte
+    p.act("resume", n); now[0] += 5.1; v = view(p, res)
+    assert v["phase"] == "reveal" and [w["id"] for w in v["winners"]] == ["t000", "t001"] and "ranking" not in v
+    p.act("advance", n); assert "ranking" in view(p, res)
+    p.act("reset", n); assert view(p, res)["phase"] == "standby"
+    p.act("replay", n); assert view(p, res)["phase"] == "composite"
+
+
+def test_show_api_requires_lock_and_reads_locked_result(tmp_path, monkeypatch):
+    import app as appmod
+    from fastapi.testclient import TestClient
+    monkeypatch.setattr(appmod, "RESULT", tmp_path / "result.json")  # appmod är cachad från tidigare test
+    appmod.pres.reset()
+    t = TestClient(appmod.app)
+    assert t.get("/api/show").json()["ready"] is False and t.post("/api/show/start").status_code == 409
+    (tmp_path / "result.json").write_text(json.dumps(_result()))
+    assert t.post("/api/show/start").json()["phase"] == "composite"
+    assert t.post("/api/show/nonsens").status_code == 404
+    assert t.get("/show").status_code == 200 and b"MATCH FOUND" in t.get("/show").content

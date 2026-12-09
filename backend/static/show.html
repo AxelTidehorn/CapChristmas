@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="sv"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MEDELTOMTEN — show</title>
+<style>
+ :root{--g:#3dffb0;--c:#35d0ff;--bg:#04100c}
+ *{box-sizing:border-box} html,body{margin:0;height:100%;overflow:hidden;cursor:none}
+ body{font-family:"Courier New",monospace;background:var(--bg);color:var(--g)}
+ #standby{position:fixed;inset:0;background:#fff;color:#111;display:grid;place-items:center;text-align:center;font-family:Helvetica,Arial,sans-serif}
+ #standby h1{font-size:7vw;margin:0;letter-spacing:.02em} #standby p{font-size:1.8vw;max-width:60vw;color:#444}
+ #crt{position:fixed;inset:0;display:none;padding:2.5vh 3vw}
+ #crt::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 1px,transparent 1px 3px)}
+ header,footer{display:flex;justify-content:space-between;font-size:1.6vh;letter-spacing:.2em;color:#2bb488;text-transform:uppercase}
+ main{height:88vh;display:flex;align-items:center;justify-content:center;gap:4vw}
+ .frame{position:relative;width:min(74vh,31vw);aspect-ratio:1;border:1px solid #1d7a5c;background:#fff;display:grid;place-items:center}
+ .frame::before,.frame::after{content:"";position:absolute;width:3vh;height:3vh;border:2px solid var(--g)}
+ .frame::before{top:-1vh;left:-1vh;border-right:0;border-bottom:0} .frame::after{bottom:-1vh;right:-1vh;border-left:0;border-top:0}
+ .frame img,.frame canvas{width:100%;height:100%;object-fit:contain;position:absolute;inset:0}
+ .cap{position:absolute;left:0;right:0;bottom:-4vh;text-align:center;font-size:2vh;letter-spacing:.25em}
+ .big{font-size:7vh;color:var(--c);letter-spacing:.15em;text-align:center} .sub{font-size:2.6vh;text-align:center;margin-top:1vh}
+ .scan{position:absolute;left:0;right:0;height:2px;background:var(--g);opacity:.7;animation:s 3s linear infinite}
+ @keyframes s{from{top:0}to{top:100%}}
+ #res{display:grid;grid-template-columns:repeat(5,1fr);gap:1.5vw;width:92vw} #res .it{text-align:center;font-size:2vh}
+ .it img{width:100%;aspect-ratio:1;object-fit:contain;background:#fff;border:1px solid #1d7a5c}
+ .fade{transition:opacity 1s linear} .win{border:3px solid var(--c)}
+ @media (prefers-reduced-motion:reduce){.scan{animation:none;display:none}.fade{transition:none}}
+ #wait{position:fixed;inset:0;display:none;place-items:center;background:var(--bg);font-size:3vh}
+</style>
+
+<div id="wait">VÄNTAR PÅ LÅST RESULTAT …</div>
+<div id="standby"><div><h1>RITA EN GENOMSNITTSTOMTE.</h1><p>Du har fem minuter på dig. Din teckning kommer att analyseras. Bedömningskriterierna offentliggörs efter avslutad uppgift.</p></div></div>
+<div id="crt">
+ <header><span>MEDELTOMTEN // FORENSIC IMAGE ANALYSIS</span><span id="ph"></span></header>
+ <main id="main"></main>
+ <footer><span id="l"></span><span id="r"></span></footer>
+</div>
+
+<script>
+const $=id=>document.getElementById(id), RM=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const img=(src,cls='')=>`<img src="${src}" class="${cls}">`, D=id=>'/api/drawings/'+id;
+let S=null, t0=0, cache={}, built=0, kind=null;
+const imgs={}; const load=id=>imgs[id]||(imgs[id]=Object.assign(new Image(),{src:D(id)}));
+
+async function poll(){
+ try{S=await (await fetch('/api/show')).json();t0=performance.now()}catch(e){}
+ setTimeout(poll,700);
+}
+const el=()=>S?S.elapsed+(S.running?(performance.now()-t0)/1000:0):0;
+
+function layout(k,html){ if(kind!==k){kind=k;$('main').innerHTML=html;built=0} }
+const canvasPx=640;
+
+function frame(){
+ requestAnimationFrame(frame);
+ if(!S)return;
+ $('wait').style.display=S.ready?'none':'grid';
+ const standby=!S.ready||S.phase==='standby';
+ $('standby').style.display=standby?'grid':'none'; $('crt').style.display=standby?'none':'block';
+ if(standby){kind=null;return}
+ const e=el(), d=S.duration, p=d?Math.min(1,e/d):1, N=S.n;
+ $('ph').textContent=S.phase.toUpperCase()+(S.running?'':' — PAUSED');
+ if(S.phase==='composite'){
+  layout('comp',`<div class="frame"><canvas id="cv" width="${canvasPx}" height="${canvasPx}"></canvas>${img('/api/average_ai.png','fade').replace('<img','<img id="ai" style="opacity:0"')}<div class="scan"></div><div class="cap" id="cap"></div></div>`);
+  const build=RM?1:Math.min(1,p/.7), k=Math.ceil(build*N), cv=$('cv'), g=cv.getContext('2d');
+  if(k<built){built=0}
+  while(built<k){ // löpande medelvärde: bild k ritas med alpha 1/k
+   const id=S.order[built], im=load(id); if(!im.complete)break;
+   const t=cache.t||(cache.t=document.createElement('canvas'));t.width=t.height=canvasPx;const tg=t.getContext('2d');
+   tg.fillStyle='#fff';tg.fillRect(0,0,canvasPx,canvasPx);const sc=Math.min(canvasPx/im.naturalWidth,canvasPx/im.naturalHeight);
+   tg.drawImage(im,(canvasPx-im.naturalWidth*sc)/2,(canvasPx-im.naturalHeight*sc)/2,im.naturalWidth*sc,im.naturalHeight*sc);
+   g.globalAlpha=built===0?1:1/(built+1);g.drawImage(t,0,0);built++;
+  }
+  const x=RM?1:Math.max(0,(p-.7)/.3); $('ai').style.opacity=x; $('cv').style.opacity=1-x;
+  $('cap').textContent=x<=0?`COMPOSITE BUILD  ${Math.min(built,N)}/${N}  (PIXELMEDEL)`:'SYNTHESIS — GENOMSNITTSTOMTE (AI)';
+  $('l').textContent='SAMPLE N='+N;$('r').textContent='';
+ }
+ if(S.phase==='identify'){
+  layout('id',`<div class="frame"><img id="cur"><div class="scan"></div><div class="cap" id="cap"></div></div><div class="frame"><img src="/api/average_ai.png"><div class="cap">REFERENCE</div></div>`);
+  const i=Math.min(N-1,Math.floor(p*N)), id=S.order[i]; if(cache.cur!==id){cache.cur=id;$('cur').src=D(id)}
+  $('cap').textContent=`SUBJECT SEARCH  ${i+1}/${N}  ${id.toUpperCase()}`;$('l').textContent='COMPARING AGAINST REFERENCE';$('r').textContent='';
+ }
+ if(S.phase==='narrowing'){
+  layout('nar',`<div class="frame"><img id="cur"><div class="scan"></div><div class="cap" id="cap"></div></div><div class="frame"><img src="/api/average_ai.png"><div class="cap">REFERENCE</div></div>`);
+  const c=S.candidates, i=RM?0:Math.floor(e*1.2)%c.length, id=c[i]; if(cache.cur!==id){cache.cur=id;$('cur').src=D(id)}
+  $('cap').textContent=`NARROWING  ${c.length} CANDIDATES  ${id.toUpperCase()}`;$('l').textContent='CANDIDATES REMAINING: '+c.length;
+ }
+ if(S.phase==='reveal'||(S.phase==='result'&&false)){
+  const w=S.winners;
+  layout('rev',`<div class="frame"><img src="/api/average_ai.png"><div class="cap">GENOMSNITTSTOMTEN</div></div>
+   <div><div class="big">MATCH FOUND</div><div class="sub">MEST GENOMSNITTLIG${w.length>1?' (DELAD FÖRSTAPLATS)':''}</div><div class="sub">${w.map(x=>x.id.toUpperCase()).join(' + ')} — DISTANS ${w[0].distance.toFixed(3)}</div></div>
+   <div class="frame win">${w.map((x,i)=>`<img src="${D(x.id)}" ${w.length>1?`style="width:${100/w.length}%;left:${i*100/w.length}%"`:''}>`).join('')}</div>`);
+  $('l').textContent='MATCH CONFIRMED';
+ }
+ if(S.phase==='result'){
+  const r=S.ranking, top=r.slice(0,5), worst=r[r.length-1];
+  layout('res',`<div style="width:94vw"><div class="sub" style="margin:0 0 1vh">TOPP 5 — LÄGST DISTANS TILL GENOMSNITTSTOMTEN</div><div id="res">${top.map(x=>`<div class="it">${img(D(x.id))}<br>#${x.rank}${x.tied?' (delad)':''} ${x.id.toUpperCase()}<br>${x.distance.toFixed(3)}</div>`).join('')}</div>
+   <div style="display:flex;gap:3vw;align-items:center;margin-top:3vh"><div class="it" style="width:14vw;text-align:center">${img('/api/average_ai.png')}<br>GENOMSNITTSTOMTEN</div><div class="it" style="width:14vw;text-align:center">${img(D(worst.id))}<br>MEST AVVIKANDE<br>${worst.id.toUpperCase()} · ${worst.distance.toFixed(3)}</div>
+   <div class="sub" style="text-align:left;max-width:45vw;font-size:1.9vh">Metod: varje teckning analyserades av en bildmodell enligt ett fast schema. Den statistiska profilen blev en AI-genererad Genomsnittstomte, som analyserades på samma sätt. Rankingen är distansen mellan egenskaperna, uträknad av vanlig kod.</div></div></div>`);
+  $('l').textContent='RESULT';
+ }
+}
+poll();frame();
+</script>

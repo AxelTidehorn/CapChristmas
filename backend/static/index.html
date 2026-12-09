@@ -35,6 +35,13 @@
  <button id="reveal" class="hide">Avslöja vem som ritade den mest genomsnittliga</button></p>
 </div>
 
+<div class="sec hide" id="ctl">
+ <b>3. Projektorshow</b> — <a href="/show" target="_blank" style="color:#7fd">öppna /show på projektorn</a><br><br>
+ <button data-a="start">Start</button> <button data-a="pause" style="background:#555">Pausa</button> <button data-a="resume" style="background:#555">Fortsätt</button>
+ <button data-a="advance" style="background:#555">Hoppa fram</button> <button data-a="replay" style="background:#555">Spela om</button> <button data-a="reset" style="background:#555">Återställ</button>
+ <span id="ph"></span>
+</div>
+
 <div class="sec hide" id="act2">
  <h2 style="text-align:center">MATCH FOUND — mest genomsnittlig</h2>
  <div class="big">
@@ -69,12 +76,13 @@ async function poll(){
  if(s.state==='failed')return $('err').textContent=s.error;
  showDraft();
 }
+document.querySelectorAll('#ctl [data-a]').forEach(b=>b.onclick=async()=>{const r=await j('/api/show/'+b.dataset.a,{method:'POST'});$('ph').textContent=' fas: '+r.phase});
 async function showDraft(){
  const d=await j('/api/draft');
  $('avg1').src='/api/average_ai.png?'+Date.now();$('act1').classList.remove('hide');
  $('qc').innerHTML=(d.qc.ok?'✅ Bilden stämmer med profilen':'⚠️ <b>Bilden avviker från profilen</b> — överväg att generera om')+` (avvikelse ${d.qc.distance.toFixed(3)}, gräns ${d.qc.threshold}, försök ${d.attempt})`;
  $('qcw').textContent=d.qc.worst_fields.map(w=>`${w.field}: profil ${w.profile} → bild ${w.image}`).join('\n');
- $('regen').classList.toggle('hide',d.locked);$('lock').classList.toggle('hide',d.locked);$('reveal').classList.toggle('hide',!d.locked);
+ $('regen').classList.toggle('hide',d.locked);$('lock').classList.toggle('hide',d.locked);$('reveal').classList.toggle('hide',!d.locked);$('ctl').classList.toggle('hide',!d.locked);
 }
 $('regen').onclick=async()=>{
  $('regen').disabled=true;$('bar').classList.remove('hide');

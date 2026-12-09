@@ -22,6 +22,13 @@ Allt sparas i `data/result.json`: modeller, prompt-/algoritmversion, profil, fö
 
 Kod: `services/openai_service.py` (all OpenAI-kontakt, modeller via env: `OPENAI_VISION_MODEL`, `OPENAI_IMAGE_MODEL`, `OPENAI_IMAGE_SIZE`, `OPENAI_IMAGE_QUALITY`, `OPENAI_REASONING_EFFORT` (ingen temperature skickas)), `features.py` (schema, profil, distans, prompt), `pipeline.py`, `diagnostics.py`.
 
+## Show (`/show`)
+Projektorvy som bara läser det **låsta** resultatet (`/api/show`). Styrs från `/` (Start, Pausa, Fortsätt, Hoppa fram, Spela om, Återställ); tillståndet ligger på servern (i minnet, nollställs vid omstart) och vyn pollar var 0,7 s, så omladdning är säker. Faser: standby (torr uppgiftstext) → composite → identify → narrowing → reveal → result.
+- *Composite* bygger först ett riktigt löpande pixelmedel av teckningarna (canvas), sedan tonas den AI-genererade Genomsnittstomten in; bildtexterna säger vilken som visas.
+- Servern skickar inte kandidater, vinnare eller ranking före respektive fas. Kandidater visas i fast pseudoslumpordning, inte rankingordning.
+- Ingen stroboskopeffekt; `prefers-reduced-motion` stänger av animationerna. Inget ljud.
+- Kända begränsningar: identify visar teckningarna i `n*0,3` s (6–24 s), alltså snabbt vid 75 bilder; ingen finjustering för projektor gjord; testad bara i Chromium på 1600×900 med 5 bilder.
+
 Data (uppladdningar, genomsnittsbild, resultat) ligger i `data/` (gitignored); "Radera allt" tömmer den.
 Test: `cd backend && python -m pytest` (mockar, ingen nyckel). Riktiga API-tester och vad som är verifierat: se `docs/VERIFICATION.md`. Nästa steg för registrering/normalisering: `docs/NEXT_STEPS.md`.
 
