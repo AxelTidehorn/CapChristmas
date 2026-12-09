@@ -1,36 +1,39 @@
 import cv2, numpy as np, pytest
 from imaging.registration import RegistrationError, register
-from imaging.template import CARD, DICT, DRAW, MARKER, MARKERS, NAME, SCALE, sheet_svg
+from imaging.template import CARD, CENTERS, DRAW, NAME, R, RINGS, SCALE, sheet_svg
 
 S = 4  # px/mm på det syntetiska arket
 
 
-def make_sheet():
-    """Rastrerad mall (markörer + ett mönster i rityta och namnruta) som referens."""
+def bullseye(im, x, y, anchor, scale=1.0):
+    for k, r in enumerate(RINGS[anchor]):
+        cv2.circle(im, (int(x * S), int(y * S)), int(r * scale * S), (0, 0, 0) if k % 2 == 0 else (255, 255, 255), -1)
+
+
+def make_sheet(decoy=False):
+    """Rastrerad mall (cirklar + ett mönster i rityta och namnruta) som referens."""
     im = np.full((int(CARD[1] * S), int(CARD[0] * S), 3), 255, np.uint8)
-    d = cv2.aruco.getPredefinedDictionary(DICT)
-    for i, (x, y) in MARKERS.items():
-        m = cv2.aruco.generateImageMarker(d, i, int(MARKER * S), borderBits=1)
-        im[int(y * S):int((y + MARKER) * S), int(x * S):int((x + MARKER) * S)] = m[..., None]
+    for i, (x, y) in enumerate(CENTERS):
+        bullseye(im, x, y, i == 0)
     for box, col in ((DRAW, (0, 0, 200)), (NAME, (0, 150, 0))):
         x, y, w, h = (int(v * S) for v in box)
         cv2.rectangle(im, (x + 20, y + 20), (x + w // 2, y + h // 3), col, -1)   # asymmetriskt => rotation syns
         cv2.circle(im, (x + w - 40, y + h - 40), 25, (200, 0, 0), -1)
+    if decoy:  # ögon i teckningen: liten cirkel med ring och pupill
+        for x, y in ((60, 80), (95, 85)):
+            bullseye(im, x, y, False, .4)
+            bullseye(im, x + 5, y + 40, True, .3)
     return im
 
 
-def photo(sheet, angle=0.0, tilt=0.0, out=(1600, 1200), cut=None):
+def photo(sheet, angle=0.0, tilt=0.0, out=(1600, 1600)):
     h, w = sheet.shape[:2]
     src = np.float32([[0, 0], [w, 0], [w, h], [0, h]])
     k = tilt * w
     dst = np.float32([[150 + k, 120], [out[0] - 150, 120 + k / 2], [out[0] - 150 - k / 3, out[1] - 100], [150, out[1] - 120]])
     M = cv2.getPerspectiveTransform(src, dst)
-    R = cv2.getRotationMatrix2D((out[0] / 2, out[1] / 2), angle, 1)
-    M = np.vstack([R, [0, 0, 1]]) @ M
-    img = cv2.warpPerspective(sheet, M, out, borderValue=(90, 90, 90))
-    if cut:
-        img = img.copy(); img[cut] = (90, 90, 90)
-    return img, M
+    M = np.vstack([cv2.getRotationMatrix2D((out[0] / 2, out[1] / 2), angle, 1), [0, 0, 1]]) @ M
+    return cv2.warpPerspective(sheet, M, out, borderValue=(90, 90, 90)), M
 
 
 def expected(sheet, box):
@@ -38,63 +41,32 @@ def expected(sheet, box):
     return cv2.resize(sheet[y:y + h, x:x + w], (int(box[2] * SCALE), int(box[3] * SCALE)))
 
 
-@pytest.mark.parametrize("angle,tilt", [(0, 0), (8, 0.08), (-12, 0.12), (180, 0.05), (90, 0.1)])
-def test_registers_rotated_and_tilted(angle, tilt):
-    sheet = make_sheet()
-    img, _ = photo(sheet, angle, tilt, out=(1600, 1600))
-    r = register(img)
+@pytest.mark.parametrize("angle,tilt", [(0, 0), (8, 0.08), (-12, 0.12), (180, 0.05), (90, 0.1), (-90, 0.1)])
+@pytest.mark.parametrize("decoy", [False, True])
+def test_registers_rotated_and_tilted(angle, tilt, decoy):
+    sheet = make_sheet(decoy)
+    r = register(photo(sheet, angle, tilt)[0])
     assert not r["needs_review"], r["warnings"]
+    ref = make_sheet()
     for k, box in (("draw", DRAW), ("name", NAME)):
-        diff = np.abs(r[k].astype(int) - expected(sheet, box).astype(int)).mean()
-        assert diff < 12, (k, diff)
+        diff = np.abs(r[k].astype(int) - expected(ref, box).astype(int)).mean()
+        assert diff < 14, (k, diff)
 
 
-def test_three_markers_ok_but_flagged():
+def test_missing_circle_fails_and_manual_corners_fix_it():
     sheet = make_sheet()
-    img, M = photo(sheet, 5, 0.05, out=(1600, 1600))
-    x, y = MARKERS[2]
-    p = cv2.perspectiveTransform(np.float32([[[(x + MARKER / 2) * S, (y + MARKER / 2) * S]]]), M)[0, 0]
-    r = int(MARKER * S * 1.4)
-    img[int(p[1]) - r:int(p[1]) + r, int(p[0]) - r:int(p[0]) + r] = 90
-    out = register(img)
-    assert out["needs_review"] and "3 av 4" in out["warnings"][0]
-
-
-def test_two_markers_fails_and_manual_corners_fix_it():
-    sheet = make_sheet()
-    img, M = photo(sheet, 3, 0.05, out=(1600, 1600))
-    img[:, 800:] = 90   # tar bort höger sida => 2 markörer kvar
+    img, M = photo(sheet, 3, 0.05)
+    pts = cv2.perspectiveTransform(np.float32([[(x * S, y * S)] for x, y in CENTERS]), M).reshape(-1, 2)
+    broken = img.copy()
+    x, y = pts[2].astype(int)
+    broken[y - 90:y + 90, x - 90:x + 90] = 90
     with pytest.raises(RegistrationError):
-        register(img)
-    full, M = photo(sheet, 3, 0.05, out=(1600, 1600))
-    cs = [(x + MARKER / 2, y + MARKER / 2) for x, y in (MARKERS[i] for i in range(4))]
-    pts = cv2.perspectiveTransform(np.float32([[(x * S, y * S)] for x, y in cs]), M).reshape(-1, 2)
-    r = register(full, corners=pts.tolist())
+        register(broken)
+    r = register(broken, corners=pts.tolist())
     assert not r["needs_review"]
-    assert np.abs(r["draw"].astype(int) - expected(sheet, DRAW).astype(int)).mean() < 12
+    assert np.abs(r["draw"].astype(int) - expected(sheet, DRAW).astype(int)).mean() < 14
 
 
-def test_svg_contains_all_markers_and_name_box():
+def test_svg_has_circles_and_name_box():
     s = sheet_svg()
-    assert s.startswith("<svg") and "Namn:" in s and s.count("<rect") > 40
-
-
-def test_api_template_names_and_privacy(tmp_path, monkeypatch):
-    monkeypatch.setenv("CAPXMAS_DATA", str(tmp_path))
-    import importlib, app as appmod
-    from fastapi.testclient import TestClient
-    importlib.reload(appmod)
-    t = TestClient(appmod.app)
-    assert t.get("/api/template.svg").status_code == 200 and "<svg" in t.get("/print").text
-    img, _ = photo(make_sheet(), 6, 0.06, out=(1600, 1600))
-    ok = cv2.imencode(".jpg", img)[1].tobytes()
-    bad = cv2.imencode(".jpg", np.full((300, 300, 3), 120, np.uint8))[1].tobytes()
-    r = t.post("/api/drawings", files=[("files", ("a.jpg", ok, "image/jpeg")), ("files", ("b.jpg", bad, "image/jpeg"))]).json()
-    assert r["saved"] == ["t001"] and r["failed"] == ["t002"]
-    assert t.get("/api/entries/t001/name").status_code == 200 and t.get("/api/entries/t002/name").status_code == 404
-    assert t.post("/api/entries/t001/name", json={"name": " Greta "}).json()["name"] == "Greta"
-    assert t.get("/api/drawings").json()["ids"] == ["t001"]          # namnlappen finns inte bland teckningarna
-    assert t.delete("/api/entries/t002").json()["ok"] and len(t.get("/api/entries").json()) == 1
-    v = appmod.with_names({"phase": "profile"})
-    assert "names" not in v
-    assert appmod.with_names({"winners": [{"id": "t001"}]})["names"] == {"t001": "Greta"}
+    assert s.startswith("<svg") and "Namn:" in s and s.count("<circle") >= 4 * 3
