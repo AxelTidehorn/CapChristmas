@@ -1,17 +1,17 @@
 import cv2, numpy as np, pytest
 from imaging.registration import RegistrationError, register
-from imaging.template import A4, DICT, DRAW, MARKER, MARKERS, NAME, SCALE, sheet_svg
+from imaging.template import CARD, DICT, DRAW, MARKER, MARKERS, NAME, SCALE, sheet_svg
 
 S = 4  # px/mm på det syntetiska arket
 
 
 def make_sheet():
     """Rastrerad mall (markörer + ett mönster i rityta och namnruta) som referens."""
-    im = np.full((A4[1] * S, A4[0] * S, 3), 255, np.uint8)
+    im = np.full((int(CARD[1] * S), int(CARD[0] * S), 3), 255, np.uint8)
     d = cv2.aruco.getPredefinedDictionary(DICT)
     for i, (x, y) in MARKERS.items():
-        m = cv2.aruco.generateImageMarker(d, i, MARKER * S, borderBits=1)
-        im[y * S:y * S + MARKER * S, x * S:x * S + MARKER * S] = m[..., None]
+        m = cv2.aruco.generateImageMarker(d, i, int(MARKER * S), borderBits=1)
+        im[int(y * S):int((y + MARKER) * S), int(x * S):int((x + MARKER) * S)] = m[..., None]
     for box, col in ((DRAW, (0, 0, 200)), (NAME, (0, 150, 0))):
         x, y, w, h = (int(v * S) for v in box)
         cv2.rectangle(im, (x + 20, y + 20), (x + w // 2, y + h // 3), col, -1)   # asymmetriskt => rotation syns

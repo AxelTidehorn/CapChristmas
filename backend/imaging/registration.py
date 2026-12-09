@@ -2,11 +2,11 @@
 import cv2
 import numpy as np
 
-from .template import A4, DICT, DRAW, MARKER, MARKERS, NAME, SCALE
+from .template import CARD, DICT, DRAW, MARKER, MARKERS, NAME, SCALE
 
 MAX_ERR_MM = 2.0   # shortcut: ej kalibrerad mot riktiga foton, justera efter första skarpa körningen
 _det = cv2.aruco.ArucoDetector(cv2.aruco.getPredefinedDictionary(DICT), cv2.aruco.DetectorParameters())
-W, H = A4[0] * SCALE, A4[1] * SCALE
+W, H = int(CARD[0] * SCALE), int(CARD[1] * SCALE)
 
 
 class RegistrationError(ValueError):

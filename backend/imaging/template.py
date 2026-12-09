@@ -1,13 +1,13 @@
-"""Utskriftsmallen (A4) och dess geometri. Allt i mm; registration.py delar konstanterna."""
+"""Utskriftsmallen (kort = halv A4) och dess geometri. Allt i mm; registration.py delar konstanterna."""
 import cv2
 
-SCALE = 5  # px per mm i den rättade bilden
-A4 = (210, 297)
-MARKER = 18
-MARKERS = {0: (8, 8), 1: (184, 8), 2: (184, 271), 3: (8, 271)}  # id -> övre vänstra hörn
-FRAME = (14, 32, 182, 196)       # x, y, w, h  (yttre ram)
-DRAW = (21, 39, 168, 182)        # ritytan, innanför ramens kant
-NAME = (40, 238, 154, 22)        # namnruta under ramen
+SCALE = 7  # px per mm i den rättade bilden
+CARD = (148.5, 210)  # ett kort = halv A4 stående; två kort per A4 liggande
+MARKER = 15
+MARKERS = {0: (6, 6), 1: (127.5, 6), 2: (127.5, 189), 3: (6, 189)}  # id -> övre vänstra hörn
+FRAME = (10, 26, 128.5, 140)     # yttre ram
+DRAW = (18, 34, 112.5, 124)      # ritytan, innanför ramens inre linje
+NAME = (28, 174, 92, 18)         # namnruta under ramen
 DICT = cv2.aruco.DICT_4X4_50
 
 
@@ -18,21 +18,50 @@ def _marker_rects(i, x0, y0):
                    for cy in range(6) for cx in range(6) if bits[cy, cx] == 0)
 
 
-def sheet_svg() -> str:
+def _flake(x, y, r):
+    arm = f'<path d="M0 {-r}V{r}M{-r * .15} {-r * .72}L0 {-r * .5}L{r * .15} {-r * .72}M{-r * .15} {r * .72}L0 {r * .5}L{r * .15} {r * .72}"/>'
+    return (f'<g transform="translate({x} {y})" stroke="#000" stroke-width=".45" fill="none" stroke-linecap="round">'
+            f'<circle r="{r * 1.12}" fill="#fff" stroke-width=".6"/>{arm}'
+            f'<g transform="rotate(60)">{arm}</g><g transform="rotate(120)">{arm}</g><circle r="{r * .16}" fill="#000"/></g>')
+
+
+def _rule(cx, y, half):
+    """Dubbel linje med romb i mitten."""
+    return (f'<path d="M{cx - half} {y - .5}H{cx - 3}M{cx - half} {y + .5}H{cx - 3}M{cx + 3} {y - .5}H{cx + half}M{cx + 3} {y + .5}H{cx + half}" stroke="#000" stroke-width=".25"/>'
+            f'<path d="M{cx} {y - 1.6}L{cx + 1.6} {y}L{cx} {y + 1.6}L{cx - 1.6} {y}Z" fill="#000"/>')
+
+
+def _card_body() -> str:
     fx, fy, fw, fh = FRAME
     nx, ny, nw, nh = NAME
-    holly = "".join(f'<g transform="translate({x} {y})"><path d="M0 0 Q4 -5 8 0 Q4 5 0 0Z M0 0 Q-4 -5 -8 0 Q-4 5 0 0Z" fill="#1f7a3a"/>'
-                    '<circle cx="-2" cy="2" r="1.8" fill="#c8102e"/><circle cx="2" cy="2.4" r="1.8" fill="#c8102e"/></g>'
-                    for x, y in [(fx + 6, fy + 6), (fx + fw - 6, fy + 6), (fx + 6, fy + fh - 6), (fx + fw - 6, fy + fh - 6)])
-    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="210mm" height="297mm" viewBox="0 0 210 297" font-family="Georgia,serif">
-<rect width="210" height="297" fill="#fff"/>
-<g fill="#000">{"".join(_marker_rects(i, *xy) for i, xy in MARKERS.items())}</g>
-<text x="105" y="19" text-anchor="middle" font-size="9" font-weight="bold" fill="#c8102e" letter-spacing="1.5">MEDELTOMTEN</text>
-<text x="105" y="26" text-anchor="middle" font-size="3.6" fill="#1f7a3a">Rita din tomte inuti ramen – ingen skriver utanför!</text>
-<rect x="{fx}" y="{fy}" width="{fw}" height="{fh}" rx="3" fill="none" stroke="#c8102e" stroke-width="4"/>
-<rect x="{fx}" y="{fy}" width="{fw}" height="{fh}" rx="3" fill="none" stroke="#fff" stroke-width="4" stroke-dasharray="3 3"/>
-{holly}
-<text x="{nx - 3}" y="{ny + nh / 2 + 1.5}" text-anchor="end" font-size="5" fill="#1f7a3a">Namn:</text>
-<rect x="{nx}" y="{ny}" width="{nw}" height="{nh}" rx="2" fill="none" stroke="#1f7a3a" stroke-width="0.8"/>
-<text x="105" y="285" text-anchor="middle" font-size="3" fill="#888">Papperet får vara lite snett i fotot – håll alla fyra svarta hörn synliga.</text>
-</svg>'''
+    cx = CARD[0] / 2
+    ix, iy, iw, ih = fx + 7, fy + 7, fw - 14, fh - 14
+    flakes = "".join(_flake(x, y, 2.6) for x, y in [(fx + 3.5, fy + 3.5), (fx + fw - 3.5, fy + 3.5), (fx + 3.5, fy + fh - 3.5), (fx + fw - 3.5, fy + fh - 3.5)])
+    mid = "".join(_flake(x, y, 1.6) for x, y in [(cx, fy + 3.5), (cx, fy + fh - 3.5), (fx + 3.5, fy + fh / 2), (fx + fw - 3.5, fy + fh / 2)])
+    return f'''<g fill="#000">{"".join(_marker_rects(i, *xy) for i, xy in MARKERS.items())}</g>
+<text x="{cx}" y="16" text-anchor="middle" font-size="8" font-weight="bold" letter-spacing="1.6" fill="#000">MEDELTOMTEN</text>
+{_rule(cx, 19.5, 46)}
+<text x="{cx}" y="24" text-anchor="middle" font-size="2.9" font-style="italic" fill="#000">rita din tomte inuti ramen</text>
+<rect x="{fx}" y="{fy}" width="{fw}" height="{fh}" rx="1.5" fill="none" stroke="#000" stroke-width="1.1"/>
+<rect x="{fx + 1.8}" y="{fy + 1.8}" width="{fw - 3.6}" height="{fh - 3.6}" fill="none" stroke="#000" stroke-width=".25"/>
+<rect x="{fx + 3.5}" y="{fy + 3.5}" width="{fw - 7}" height="{fh - 7}" fill="none" stroke="#000" stroke-width="2.2" stroke-dasharray="0.01 2.4" stroke-linecap="round"/>
+<rect x="{ix - .6}" y="{iy - .6}" width="{iw + 1.2}" height="{ih + 1.2}" fill="none" stroke="#000" stroke-width=".25"/>
+<rect x="{ix}" y="{iy}" width="{iw}" height="{ih}" fill="none" stroke="#000" stroke-width=".5"/>
+{flakes}{mid}
+<text x="{nx}" y="{ny - 1.6}" font-size="3.2" font-style="italic" fill="#000">Namn:</text>
+<rect x="{nx}" y="{ny}" width="{nw}" height="{nh}" fill="none" stroke="#000" stroke-width=".7"/>
+<rect x="{nx - 1}" y="{ny - 1}" width="{nw + 2}" height="{nh + 2}" fill="none" stroke="#000" stroke-width=".2"/>
+<text x="{cx}" y="203" text-anchor="middle" font-size="2" fill="#000">håll alla fyra svarta hörn synliga när du fotar</text>'''
+
+
+def sheet_svg() -> str:
+    """Ett kort (halv A4)."""
+    return f'<svg xmlns="http://www.w3.org/2000/svg" width="{CARD[0]}mm" height="{CARD[1]}mm" viewBox="0 0 {CARD[0]} {CARD[1]}" font-family="Georgia,\'Times New Roman\',serif"><rect width="{CARD[0]}" height="{CARD[1]}" fill="#fff"/>{_card_body()}</svg>'
+
+
+def print_svg() -> str:
+    """A4 liggande med två kort; klipp längs den streckade mittlinjen."""
+    w = CARD[0]
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="297mm" height="210mm" viewBox="0 0 297 210" font-family="Georgia,\'Times New Roman\',serif">'
+            f'<rect width="297" height="210" fill="#fff"/><g>{_card_body()}</g><g transform="translate({w} 0)">{_card_body()}</g>'
+            f'<path d="M{w} 0V210" stroke="#000" stroke-width=".2" stroke-dasharray="2 2"/></svg>')

@@ -10,7 +10,7 @@ from PIL import Image, ImageOps
 
 import pipeline
 from imaging.registration import RegistrationError, register
-from imaging.template import sheet_svg
+from imaging.template import print_svg, sheet_svg
 from presentation import Presentation, view
 from services.openai_service import OpenAIService
 
@@ -69,8 +69,8 @@ def template_svg():
 
 @app.get("/print")
 def print_page():
-    return HTMLResponse('<!doctype html><title>Mall</title><style>@page{size:A4;margin:0}body{margin:0}svg{display:block}</style>'
-                        + sheet_svg())
+    return HTMLResponse('<!doctype html><title>Mall</title><style>@page{size:A4 landscape;margin:0}body{margin:0}svg{display:block}</style>'
+                        + print_svg())
 
 
 @app.post("/api/drawings")
