@@ -2,25 +2,28 @@
 <html lang="sv"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MEDELTOMTEN — show</title>
 <style>
- :root{--g:#3dffb0;--c:#35d0ff;--bg:#04100c}
+ :root{--g:#f2d58a;--c:#ff6b5e;--bg:#06150d}
  *{box-sizing:border-box} html,body{margin:0;height:100%;overflow:hidden;cursor:none}
- body{font-family:"Courier New",monospace;background:var(--bg);color:var(--g)}
+ body{font-family:"Courier New",monospace;background:radial-gradient(ellipse at 50% 120%,#3a0d10 0,var(--bg) 60%);color:var(--g)}
  #standby{position:fixed;inset:0;background:#fff;color:#111;display:grid;place-items:center;text-align:center;font-family:Helvetica,Arial,sans-serif}
- #standby h1{font-size:7vw;margin:0;letter-spacing:.02em} #standby p{font-size:1.8vw;max-width:60vw;color:#444}
- #crt{position:fixed;inset:0;display:none;padding:2.5vh 3vw}
+ #standby::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1.4vh;background:repeating-linear-gradient(45deg,#d8302f 0 1.4vh,#f6f1e3 1.4vh 2.8vh)}
+ #standby h1{font-size:7vw;margin:0;letter-spacing:.02em} #standby p{font-size:1.8vw;max-width:60vw;margin:2vh auto 0;color:#444}
+ #crt{position:fixed;inset:0;display:none;padding:3.5vh 3vw 2.5vh;z-index:1}
+ #crt>i{position:absolute;left:0;right:0;top:0;height:1.1vh;background:repeating-linear-gradient(45deg,#d8302f 0 1.4vh,#f6f1e3 1.4vh 2.8vh)}
+ #snow{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;display:none}
  #crt::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 1px,transparent 1px 3px)}
- header,footer{display:flex;justify-content:space-between;font-size:1.6vh;letter-spacing:.2em;color:#2bb488;text-transform:uppercase}
+ header,footer{display:flex;justify-content:space-between;font-size:1.6vh;letter-spacing:.2em;color:#c9a24a;text-transform:uppercase}
  main{height:88vh;display:flex;align-items:center;justify-content:center;gap:4vw}
- .frame{position:relative;width:min(74vh,31vw);aspect-ratio:1;border:1px solid #1d7a5c;background:#fff;display:grid;place-items:center}
+ .frame{position:relative;width:min(74vh,31vw);aspect-ratio:1;border:1px solid #8a6d2a;background:#fff;display:grid;place-items:center}
  .frame::before,.frame::after{content:"";position:absolute;width:3vh;height:3vh;border:2px solid var(--g)}
  .frame::before{top:-1vh;left:-1vh;border-right:0;border-bottom:0} .frame::after{bottom:-1vh;right:-1vh;border-left:0;border-top:0}
  .frame img,.frame canvas{width:100%;height:100%;object-fit:contain;position:absolute;inset:0}
  .cap{position:absolute;left:0;right:0;bottom:-4vh;text-align:center;font-size:2vh;letter-spacing:.25em}
- .big{font-size:7vh;color:var(--c);letter-spacing:.15em;text-align:center} .sub{font-size:2.6vh;text-align:center;margin-top:1vh}
+ .big{font-size:7vh;color:var(--c);text-shadow:0 0 2vh rgba(255,107,94,.45);letter-spacing:.15em;text-align:center} .sub{font-size:2.6vh;text-align:center;margin-top:1vh}
  .scan{position:absolute;left:0;right:0;height:2px;background:var(--g);opacity:.7;animation:s 3s linear infinite}
  @keyframes s{from{top:0}to{top:100%}}
  #res{display:grid;grid-template-columns:repeat(5,1fr);gap:1.5vw;width:92vw} #res .it{text-align:center;font-size:2vh}
- .it img{width:100%;aspect-ratio:1;object-fit:contain;background:#fff;border:1px solid #1d7a5c}
+ .it img{width:100%;aspect-ratio:1;object-fit:contain;background:#fff;border:1px solid #8a6d2a}
  .fade{transition:opacity 1s linear} .win{border:3px solid var(--c)}
  @media (prefers-reduced-motion:reduce){.scan{animation:none;display:none}.fade{transition:none}}
  #wait{position:fixed;inset:0;display:none;place-items:center;background:var(--bg);font-size:3vh}
@@ -28,8 +31,9 @@
 
 <div id="wait">VÄNTAR PÅ LÅST RESULTAT …</div>
 <div id="standby"><div><h1>RITA EN GENOMSNITTSTOMTE.</h1><p>Du har fem minuter på dig. Din teckning kommer att analyseras. Bedömningskriterierna offentliggörs efter avslutad uppgift.</p></div></div>
-<div id="crt">
- <header><span>MEDELTOMTEN // FORENSIC IMAGE ANALYSIS</span><span id="ph"></span></header>
+<canvas id="snow"></canvas>
+<div id="crt"><i></i>
+ <header><span>★ MEDELTOMTEN // FORENSIC IMAGE ANALYSIS // GOD JUL ★</span><span id="ph"></span></header>
  <main id="main"></main>
  <footer><span id="l"></span><span id="r"></span></footer>
 </div>
@@ -86,7 +90,7 @@ function frame(){
  if(S.phase==='reveal'||(S.phase==='result'&&false)){
   const w=S.winners;
   layout('rev',`<div class="frame"><img src="/api/average_ai.png"><div class="cap">GENOMSNITTSTOMTEN</div></div>
-   <div><div class="big">MATCH FOUND</div><div class="sub">MEST GENOMSNITTLIG${w.length>1?' (DELAD FÖRSTAPLATS)':''}</div><div class="sub">${w.map(x=>x.id.toUpperCase()).join(' + ')} — DISTANS ${w[0].distance.toFixed(3)}</div></div>
+   <div><div class="big">★ MATCH FOUND ★</div><div class="sub">MEST GENOMSNITTLIG${w.length>1?' (DELAD FÖRSTAPLATS)':''}</div><div class="sub">${w.map(x=>x.id.toUpperCase()).join(' + ')} — DISTANS ${w[0].distance.toFixed(3)}</div></div>
    <div class="frame win">${w.map((x,i)=>`<img src="${D(x.id)}" ${w.length>1?`style="width:${100/w.length}%;left:${i*100/w.length}%"`:''}>`).join('')}</div>`);
   $('l').textContent='MATCH CONFIRMED';
  }
@@ -98,5 +102,12 @@ function frame(){
   $('l').textContent='RESULT';
  }
 }
-poll();frame();
+// snöfall: bara dekor, av vid reduced-motion
+const sc=$('snow'), sg=sc.getContext('2d'); let fl=[];
+function snow(){ requestAnimationFrame(snow); if(RM||!S||!S.ready||S.phase==='standby'){sc.style.display='none';return} sc.style.display='block';
+ if(sc.width!==innerWidth){sc.width=innerWidth;sc.height=innerHeight}
+ while(fl.length<90)fl.push({x:Math.random()*sc.width,y:Math.random()*sc.height,r:1+Math.random()*2.5,v:.3+Math.random()*.9,d:Math.random()*6});
+ sg.clearRect(0,0,sc.width,sc.height); sg.fillStyle='rgba(255,255,255,.55)';
+ for(const f of fl){f.y+=f.v;f.d+=.01;f.x+=Math.sin(f.d)*.4;if(f.y>sc.height){f.y=-5;f.x=Math.random()*sc.width}sg.beginPath();sg.arc(f.x,f.y,f.r,0,7);sg.fill()}}
+poll();frame();snow();
 </script>
