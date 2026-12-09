@@ -2,7 +2,6 @@
 import base64, io, json, os, threading
 from dataclasses import dataclass, field
 
-import numpy as np
 from PIL import Image
 
 import features
@@ -83,26 +82,6 @@ class OpenAIService:
             except (ValueError, json.JSONDecodeError):
                 if attempt == retries:
                     raise
-
-    def read_name(self, path: str) -> str:
-        """Läser ett handskrivet namn ur namnlappen. Tom sträng om rutan är tom eller oläslig."""
-        im = Image.open(path).convert("L")
-        if (np.asarray(im) < 140).mean() < 0.002:  # tom ruta: ingen API-kostnad, ingen påhittad text
-            return ""
-        s = self.settings
-        kw = {"reasoning": {"effort": s.reasoning_effort}} if s.reasoning_effort else {}
-        schema = {"type": "object", "additionalProperties": False, "required": ["name", "legible"],
-                  "properties": {"name": {"type": "string"}, "legible": {"type": "boolean"}}}
-        r = self.client.responses.create(
-            model=s.vision_model, **kw,
-            instructions="Bilden visar ett handskrivet namn i en ruta. Skriv av namnet exakt som det står, med stor begynnelsebokstav. "
-                         "Gissa aldrig: är rutan tom eller namnet omöjligt att läsa, sätt legible=false och name=\"\".",
-            input=[{"role": "user", "content": [{"type": "input_text", "text": "Vilket namn står i rutan?"},
-                                                 {"type": "input_image", "image_url": _data_url(path), "detail": "high"}]}],
-            text={"format": {"type": "json_schema", "name": "handwritten_name", "strict": True, "schema": schema}})
-        self._track("vision", r)
-        out = json.loads(r.output_text)
-        return out["name"].strip()[:60] if out["legible"] else ""
 
     def generate(self, prompt: str) -> bytes:
         s = self.settings
