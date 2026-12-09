@@ -115,9 +115,34 @@ def entry(id: str) -> dict:
     return m
 
 
+@app.post("/api/names/read")
+def read_names():
+    """Förifyller namn som saknas genom att läsa namnlapparna med vision-modellen. Arrangören kollar igenom resultatet."""
+    from concurrent.futures import ThreadPoolExecutor
+    m = meta()
+    todo = [i for i, v in m.items() if v.get("has_name") and not v["name"] and (NAMES / f"{i}.jpg").exists()]
+    svc = get_service()
+
+    def one(i):
+        try:
+            return i, svc.read_name(str(NAMES / f"{i}.jpg"))
+        except Exception:
+            return i, ""  # en misslyckad läsning ska inte stoppa resten; namnet skrivs då för hand
+
+    with ThreadPoolExecutor(8) as ex:
+        res = list(ex.map(one, todo))
+    m = meta()  # läs om ifall något ändrats under tiden
+    for i, n in res:
+        if i in m and not m[i]["name"] and n:
+            m[i].update(name=n, name_auto=True)
+    save_meta(m)
+    return {"tried": len(todo), "read": sum(1 for _, n in res if n)}
+
+
 @app.post("/api/entries/{id}/name")
 def set_name(id: str, body: dict):
     m = entry(id)
+    m[id]["name_auto"] = False
     m[id]["name"] = str(body.get("name", "")).strip()[:60]
     save_meta(m)
     return m[id]

@@ -70,3 +70,32 @@ def test_missing_circle_fails_and_manual_corners_fix_it():
 def test_svg_has_circles_and_name_box():
     s = sheet_svg()
     assert s.startswith("<svg") and s.count("<text") == 1 and s.count("<circle") >= 4 * 3
+
+
+def test_read_names_prefills_only_legible_and_marks_auto(tmp_path, monkeypatch):
+    import io, json, base64
+    from types import SimpleNamespace as NS
+    from PIL import Image, ImageDraw
+    from services.openai_service import OpenAIService, Settings
+    monkeypatch.setenv("CAPXMAS_DATA", str(tmp_path))
+    import importlib, app as appmod
+    from fastapi.testclient import TestClient
+    importlib.reload(appmod)
+    calls = []
+
+    def create(**kw):
+        calls.append(kw)
+        return NS(output_text=json.dumps({"name": " Greta ", "legible": True}), usage=NS(input_tokens=1, output_tokens=1))
+
+    svc = OpenAIService(NS(responses=NS(create=create)), Settings())
+    monkeypatch.setattr(appmod, "get_service", lambda: svc)
+    ink = Image.new("RGB", (300, 60), "white"); ImageDraw.Draw(ink).rectangle((20, 20, 200, 40), fill="black")
+    ink.save(appmod.NAMES / "t001.jpg"); Image.new("RGB", (300, 60), "white").save(appmod.NAMES / "t002.jpg")
+    appmod.save_meta({i: {"name": "", "status": "ok", "warnings": [], "has_name": True} for i in ("t001", "t002")}
+                     | {"t003": {"name": "Kalle", "status": "ok", "warnings": [], "has_name": True}})
+    t = TestClient(appmod.app)
+    assert t.post("/api/names/read").json() == {"tried": 2, "read": 1}
+    assert len(calls) == 1 and "temperature" not in calls[0]            # tom ruta kostar inget anrop
+    e = {x["id"]: x for x in t.get("/api/entries").json()}
+    assert (e["t001"]["name"], e["t001"]["name_auto"]) == ("Greta", True) and e["t002"]["name"] == "" and e["t003"]["name"] == "Kalle"
+    assert t.post("/api/entries/t001/name", json={"name": "Greta B"}).json()["name_auto"] is False
