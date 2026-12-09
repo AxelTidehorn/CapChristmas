@@ -38,6 +38,21 @@ Alla deltagare har samma ritmaterial, så nivån avgörs av skicklighet och tolk
 - Live-körning, 15 bilder: de två barnsliga teckningarna får `skill_level` 34 och `simplified_iconic` och hamnar näst sist/sist (0,39 och 0,48). Övriga får 65–88 (i stort sett polerade AI-serietecknade bilder), så skicklighetsskalan är bara prövad i den ena änden. QC OK (0,113).
 - Testmaterialet täcker därför inte det verkliga spannet; en testmängd med **samma medium** och kontrollerad variation i skicklighet/tolkning behövs.
 
+## Noggrann analys och detaljerad prompt (ALGO 3.0, analysis-5, generation-5)
+Utlöst av testmängd v2 (15 AI-bilder i tusch, `Genomsnittstomten_testbilder_v2.zip`): referensen kom ut i krita (mitt gissade standardmedium) och analysen var för grov.
+- **Medium:** `DRAWING_MEDIUM` är nu tusch/marker som standard och beskriver svarta konturer, platt markerfärg och "no pencil/crayon texture". Referensen blev tuschlik.
+- **Schemat: 25 → 52 fält** med mätpunkter i beskrivningarna: utsnitt (`body_extent`: helkropp … ansikte), betraktningsvinkel, huvudandel, mössa (storlek relativt huvud, **riktning**, kant, tofs), ögon (stil/storlek/avstånd/bryn), glasögon, uttryck, näsa (form/storlek), skägg (längd med mätpunkter, bredd, kontur, mustasch), kropp/pose, bälte/knappar/pälskant/vantar/ben, säck (+storlek), pipa, övrig rekvisita, och utförande: skicklighet, proportioner, detaljnivå, **färgläggningens täckning och noggrannhet** (`fill_coverage`, `fill_neatness`). Högsta vikt (3) på utsnitt, mössans storlek/riktning, näsform/storlek, skäggets längd, glasögon, säck, skicklighet och färgläggning.
+- **Analysen:** först fritext-observationer, sedan fälten; bild skickas med `detail: high`; strängare instruktion; **3 oberoende pass per bild med fältvis median/typvärde** (`OPENAI_ANALYSIS_PASSES`), och `analysis_spread` (största parvisa distans mellan passen) sparas. Bilder över `AN_MAX_SPREAD` (0,15, okalibrerad) listas i `uncertain_analyses`.
+- **Profilen** räknar kropps- och proportionsfält bara över teckningar med det vanligaste utsnittet. Tidigare gav blandningen en omöjlig beskrivning (helkropp med huvud = 77 % av figuren, "inga ben").
+- **Prompten** beskriver nu utsnitt, vinkel, mössa (storlek i ord, riktning), ansikte, näsa, skägg (längd/bredd/kontur), kropp, rekvisita, "Drawn details / Not drawn", skicklighet, färgläggningens täckning och slarv, samt vit bakgrund.
+- **Live, 15 bilder, 3 pass:**
+  - `low` reasoning: 48 analysanrop (193 131 in / 29 901 ut tokens) + 1 bild, **125 s**. Genomsnittlig `analysis_spread` 0,040 (max 0,067), inga osäkra bilder. `medium`: spread 0,049 (max 0,090), 178 s, fler output-tokens → **ingen vinst, `low` behålls**.
+  - Ranking stabil mellan tre körningar (två reasoning-nivåer, före/efter prompt-rättning): topp 3 `glad_helkropp`, `vinkar_helkropp`, `minimal_helkropp` i samma ordning i alla tre; sist `tittar_over_kant`, `portratt_glasogon`/`enkel_helkropp`. Helkroppsbilder ligger nära referensen (helkropp), ansikts-/porträttbilder längre bort, vilket är rimligt.
+  - QC-avvikelse 0,074 → 0,045 efter att profilen gjorts konsekvent.
+  - Skalning: 75 bilder ≈ 5× → ca 1 miljon input-tokens och ca 10 minuter för analysen (8 parallella). Kostnad i USD okänd (priser saknas).
+- Begränsning: bara AI-genererade testbilder, inga riktiga fotografier av handritade teckningar. Ranking har inte validerats mot mänsklig bedömning av vem som "borde" vinna.
+
 ## Fortfarande ej verifierat
-- Riktiga deltagarteckningar, kostnad i USD (priser saknas), tröskel och vikter (gissningar).
-- Stabilitet i vinnaren (se ovan): flera/upprepade analyser av referensen är föreslaget men ej byggt; efter 2.3 är bara en körning gjord.
+- Riktiga fotograferade deltagarteckningar, kostnad i USD, tröskelvärden (`AVG_MAX_PROFILE_DISTANCE`, `AN_MAX_SPREAD`) och vikter.
+- Hur väl rankingen stämmer med mänsklig bedömning.
+- Galleriet i showen med 75 bilder.

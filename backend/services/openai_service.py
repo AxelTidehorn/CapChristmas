@@ -15,16 +15,22 @@ class Settings:
     image_quality: str = field(default_factory=lambda: os.getenv("OPENAI_IMAGE_QUALITY", "medium"))
     # GPT-6.2 tar ingen temperature. Tom sträng utelämnar reasoning-parametern helt.
     reasoning_effort: str = field(default_factory=lambda: os.getenv("OPENAI_REASONING_EFFORT", "low"))
+    # Antal oberoende analyser per bild; fältvis median/typvärde används. Fler pass = stabilare men dyrare.
+    analysis_passes: int = field(default_factory=lambda: int(os.getenv("OPENAI_ANALYSIS_PASSES", "3")))
 
     def meta(self) -> dict:
         return dict(self.__dict__)
 
 
 INSTRUCTIONS = (
-    "Du är en noggrann visuell analytiker. Du får en bild av en jultomte (en handritad teckning eller en genererad bild). "
-    "Fyll i varje fält i schemat utifrån vad som faktiskt syns. Gissa inte vad som borde finnas; om något saknas, välj 'none' "
-    "eller 0. Numeriska fält är heltal 0–100 enligt fältbeskrivningen. Alla som ritat har haft exakt samma ritmaterial: bedöm därför inte "
-    "vilket material som använts, utan hur skickligt tomten är ritad (skicklighet) och hur uppgiften har tolkats."
+    "Du är en mycket noggrann visuell analytiker. Du får en bild av en jultomte (handritad teckning eller genererad bild) och ska fylla i ett fast schema. "
+    "Arbeta metodiskt: skriv först observationerna, gå sedan igenom bilden område för område (utsnitt, mössa, ansikte, ögon, näsa, skägg, kropp, rekvisita, utförande) "
+    "och fyll i varje fält utifrån det som faktiskt syns. Gissa inte vad som borde finnas; om något saknas eller är beskuret, välj 'none'/0/false. "
+    "Använd mätpunkterna i fältbeskrivningarna och bedöm storlekar relativt det som anges (t.ex. mössans höjd relativt huvudet, skäggets längd relativt kroppen). "
+    "Räkna med bildens egna proportioner, inte med vad som är typiskt för en tomte. Riktningar anges sett från betraktaren (vänster/höger i bilden). "
+    "Var särskilt noga med: utsnitt (helkropp/halvkropp/ansikte), mössans storlek och riktning, näsans form och storlek, skäggets längd och bredd, om säck/glasögon/pipa finns, "
+    "samt hur noggrant färgläggningen är gjord (täckning och om färgen håller sig inom linjerna). Alla som ritat har haft exakt samma ritmaterial: bedöm därför inte "
+    "vilket material som använts, utan hur skickligt och hur noggrant tomten är ritad och hur uppgiften tolkats. Numeriska fält är heltal 0–100."
 )
 
 
@@ -53,8 +59,12 @@ class OpenAIService:
             for d in ("input", "output"):
                 self.usage[f"{kind}_{d}_tokens"] += getattr(u, d + "_tokens", 0) or 0
 
-    def analyze(self, path: str, retries: int = 1) -> dict:
-        """Analysera en bild med Responses API + strict JSON-schema. Samma anrop för deltagare och Genomsnittstomte."""
+    def analyze(self, path: str) -> dict:
+        """Konsensus av `analysis_passes` oberoende analyser. Samma metod för deltagare och Genomsnittstomte."""
+        return features.consensus([self._analyze_once(path) for _ in range(max(1, self.settings.analysis_passes))])
+
+    def _analyze_once(self, path: str, retries: int = 1) -> dict:
+        """En analys med Responses API + strict JSON-schema."""
         s = self.settings
         kw = {"reasoning": {"effort": s.reasoning_effort}} if s.reasoning_effort else {}
         for attempt in range(retries + 1):
@@ -62,7 +72,7 @@ class OpenAIService:
                 model=s.vision_model, instructions=INSTRUCTIONS, **kw,
                 input=[{"role": "user", "content": [
                     {"type": "input_text", "text": "Analysera tomten i bilden."},
-                    {"type": "input_image", "image_url": _data_url(path)},
+                    {"type": "input_image", "image_url": _data_url(path), "detail": "high"},
                 ]}],
                 text={"format": {"type": "json_schema", "name": "santa_features", "strict": True, "schema": features.schema()}},
             )

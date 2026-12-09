@@ -11,7 +11,7 @@ from services.openai_service import OpenAIService, Settings
 
 
 def base_features(**over):
-    f = {}
+    f = {"observations": "obs"}
     for k, (t, spec, _, _) in features.FIELDS.items():
         f[k] = 50 if t == "num" else (spec[0] if t == "enum" else False)
     f.update(over)
@@ -43,7 +43,7 @@ class FakeClient:
 
 
 def svc(**kw):
-    return OpenAIService(FakeClient(**kw), Settings())
+    return OpenAIService(FakeClient(**kw), Settings(analysis_passes=1))
 
 
 def make_drawings(tmp_path, shades):
@@ -238,6 +238,54 @@ def test_medium_is_fixed_not_analysed_and_skill_drives_prompt():
     assert "art_style" not in features.FIELDS and "skill_level" in features.FIELDS and "stylization" in features.FIELDS
     lo, hi = features.image_prompt(base_features(skill_level=5)), features.image_prompt(base_features(skill_level=95))
     assert "childlike" in lo and "polished" in hi and features.MEDIUM in lo and features.MEDIUM in hi
-    for w in ("crayon", "marker", "vector"):  # inget annat medium än den fasta inställningen får smyga in
+    for w in ("colored pencil", "vector", "watercolor"):  # inget annat medium än den fasta inställningen får smyga in
         assert w not in lo.lower() and w not in hi.lower()
+    assert "tusch" in features.MEDIUM
     assert features.distance(base_features(skill_level=10), base_features(skill_level=90)) > 0.02
+
+
+# ---------- noggrann analys: konsensus, osäkerhet, detaljerad prompt ----------
+
+def test_consensus_median_mode_and_spread():
+    a = [base_features(nose_size=10, hat_direction="upright", has_sack=True), base_features(nose_size=50, hat_direction="upright", has_sack=True),
+         base_features(nose_size=60, hat_direction="tip_falls_left", has_sack=False)]
+    c = features.consensus(a)
+    assert c["nose_size"] == 50 and c["hat_direction"] == "upright" and c["has_sack"] is True
+    assert c["analysis_spread"] > 0 and features.consensus([a[0]])["analysis_spread"] == 0
+    features.validate(c)  # konsensus är fortfarande giltig analys
+
+
+def test_passes_are_made_and_flagged_when_unstable(tmp_path):
+    v = OpenAIService(FakeClient(), Settings(analysis_passes=3))
+    a = v.analyze(make_drawings(tmp_path, [100])["t00"])
+    assert len(v.client.lums) == 3 and a["analysis_spread"] == 0
+    assert v.client.kwargs[0]["input"][0]["content"][1]["detail"] == "high"
+
+
+def test_unstable_analyses_listed_in_result(tmp_path):
+    d = make_drawings(tmp_path, [200, 100])
+    pipeline.build_draft(svc(), d, str(tmp_path))
+    draft = json.loads((tmp_path / "draft.json").read_text()); draft["analyses"]["t01"]["analysis_spread"] = 0.9
+    (tmp_path / "draft.json").write_text(json.dumps(draft))
+    assert pipeline.lock(str(tmp_path))["uncertain_analyses"] == ["t01"]
+
+
+def test_prompt_covers_framing_hat_beard_sack_and_coloring_care():
+    p = features.image_prompt(base_features(body_extent="face_only", body_shape="none", pose="none", view="profile", hat_size=100, hat_direction="tip_falls_right",
+                                            beard_length=75, nose_shape="triangular", nose_size=90, has_sack=False, glasses=True, fill_neatness=5, fill_coverage=40))
+    for w in ("Show only the face and hat", "side profile", "twice the head height", "flops down to the viewer's right", "reaching the belt line",
+              "very large ball-like", "triangular", "round glasses", "very sloppy", "No sack", "No body visible"):
+        assert w in p, w
+    q = features.image_prompt(base_features(body_extent="full_body", has_sack=True, sack_size=80, fill_neatness=95, fill_coverage=100))
+    assert "WHOLE figure" in q and "a sack of gifts" in q and "very neat" in q and "completely colored in" in q
+
+
+def test_profile_framed_fields_only_over_modal_extent():
+    a = [base_features(body_extent="full_body", head_share=25, has_legs_boots=True, pose="arms_down") for _ in range(2)] + \
+        [base_features(body_extent="face_only", head_share=100, has_legs_boots=False, pose="none") for _ in range(1)]
+    p = features.profile(a)
+    assert p["body_extent"] == "full_body" and p["head_share"] == 25 and p["has_legs_boots"] is True and p["pose"] == "arms_down"
+    q = features.image_prompt(p)
+    assert "tip tip" not in q and ", ." not in q and "legs and boots" in q and "Not drawn: " in q  # ben följer utsnittet; bälte m.m. saknas i basfallet
+    face = features.image_prompt(base_features(body_extent="face_only"))
+    assert "legs and boots" not in face and "No body visible" in face

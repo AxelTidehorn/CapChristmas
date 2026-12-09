@@ -17,7 +17,7 @@ import diagnostics, features
 def _analyze_cached(svc, path: str, cache: Path) -> dict:
     """Cachar per (bildhash, modell, reasoning, promptversion, schema) så en omkörning ger samma analys."""
     h = hashlib.sha256(Path(path).read_bytes())
-    key = [svc.settings.vision_model, svc.settings.reasoning_effort, features.ANALYSIS_PROMPT_VERSION, features.schema()]
+    key = [svc.settings.vision_model, svc.settings.reasoning_effort, svc.settings.analysis_passes, features.ANALYSIS_PROMPT_VERSION, features.schema()]
     h.update(json.dumps(key, sort_keys=True).encode())
     f = cache / (h.hexdigest() + ".json")
     if f.exists():
@@ -39,7 +39,7 @@ def _generate_reference(svc, draft: dict, out: Path):
     draft["method"]["usage"] = dict(svc.usage)
 
 
-def build_draft(svc, drawings: dict[str, str], out_dir: str, progress=lambda step, done, total: None, workers=4) -> dict:
+def build_draft(svc, drawings: dict[str, str], out_dir: str, progress=lambda step, done, total: None, workers=8) -> dict:
     out, ids = Path(out_dir), sorted(drawings)
     cache = out / "analysis_cache"
     cache.mkdir(parents=True, exist_ok=True)
@@ -82,7 +82,8 @@ def lock(out_dir: str) -> dict:
     ranking = features.rank(draft["analyses"], draft["average_ai"]["features"])
     for r in ranking:
         r["features"] = draft["analyses"][r["id"]]
-    res = {**draft, "ranking": ranking, "locked_attempt": draft["attempt"],
+    res = {**draft, "uncertain_analyses": sorted(i for i, a in draft["analyses"].items() if a.get("analysis_spread", 0) > features.MAX_ANALYSIS_SPREAD),
+           "ranking": ranking, "locked_attempt": draft["attempt"],
            "pixel_average_file": "average_pixel.png (diagnostik, ej officiell)"}
     del res["analyses"]
     (out / "result.json").write_text(json.dumps(res, ensure_ascii=False))

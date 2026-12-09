@@ -4,13 +4,13 @@ Koden: `backend/pipeline.py` (logiken), `backend/app.py` (API), `backend/static/
 ## Kör
 ```bash
 pip install -r backend/requirements.txt
-export OPENAI_API_KEY=sk-...          # valfritt: OPENAI_VISION_MODEL, OPENAI_IMAGE_MODEL, OPENAI_REASONING_EFFORT, DRAWING_MEDIUM
+export OPENAI_API_KEY=sk-...          # valfritt: OPENAI_VISION_MODEL, OPENAI_IMAGE_MODEL, OPENAI_REASONING_EFFORT, OPENAI_ANALYSIS_PASSES (standard 3), DRAWING_MEDIUM (standard: tusch)
 cd backend && uvicorn app:app --port 8000
 ```
 Öppna http://127.0.0.1:8000 → ladda upp teckningar → Analysera → "Avslöja".
 
 ## Hur det funkar (ALGO_VERSION 2.1)
-1. Varje importerad teckning analyseras av en vision-modell via Responses API med ett fast strict JSON-schema (`backend/features.py`, 25 fält, tal 0–100: proportioner, mössa, ansikte, ögon, näsa, skägg, färger, extras).
+1. Varje importerad teckning analyseras av en vision-modell via Responses API med ett fast strict JSON-schema (`backend/features.py`, 52 fält med mätpunkter, 3 oberoende pass per bild → median/typvärde, tal 0–100: proportioner, mössa, ansikte, ögon, näsa, skägg, färger, extras).
 2. Statistisk profil: medel för tal, typvärde för kategorier, majoritet för ja/nej.
 3. Bildprompt byggs deterministiskt ur profilen → GPT Image genererar `average_ai.png`.
 4. `average_ai.png` analyseras med exakt samma schema och anrop. Den analysen är referensen.
