@@ -1,6 +1,6 @@
 # Verifieringsstatus (ALGO_VERSION 2.1)
 
-Uppdateras efter varje körning. Senast uppdaterad: kodändringarna ovan, **inga riktiga API-anrop gjorda än** (ingen `OPENAI_API_KEY` i utvecklingssessionen).
+Uppdateras efter varje körning. Senast uppdaterad efter live-test 1–3 och en rökkörning på 5 bilder.
 
 ## Testat med mockar (`cd backend && python -m pytest`, 13 passerar, 4 live-tester hoppas över)
 Verifierar vår logik, inte OpenAI-modellernas beteende:
@@ -12,12 +12,14 @@ Verifierar vår logik, inte OpenAI-modellernas beteende:
 - Förbrukningsräknare (tokens) summeras från `usage` i svaren.
 
 ## Verifierat med riktiga API-anrop
-**Inget ännu.** Följande är oprövat och kan misslyckas första gången:
-- Att modellnamnen finns och är åtkomliga för kontot.
-- Att Responses-anropet (`instructions`, `input_image`, `text.format` json_schema strict, `reasoning.effort`) accepteras av GPT-6.2 med just den formen. Om `usage`-fälten heter annorlunda blir förbrukningsräknaren 0 (tyst).
-- Att `images.generate` med `size`, `quality`, `b64_json` stöds av bildmodellen; vissa bildmodeller returnerar URL i stället.
-- Att tröskeln `AVG_MAX_PROFILE_DISTANCE=0.25` är rimlig (gissad), och att vikter och delkredit i `features.py` ger bra ranking.
-- Hur stabil analysen är för samma bild (mäts av `test_live_3`), kostnad och tidsåtgång.
+- Modellerna `gpt-6.2-sol` och `gpt-image-2.6-sunburst` finns på kontot. Responses-anropet (strict json_schema, `reasoning: low`, ingen temperature), `images.generate` (b64_json) och `usage`-räkningen fungerar.
+- Analys av samma bild två gånger: distans 0.0003 (ett fält, 45 mot 46). Bara en bild testad.
+- Rökkörning, 5 bilder (4 clipart/stockbilder + 1 färgpennsteckning; inte riktiga deltagare): hela kedjan draft → lås → ranking fungerar. 6 analysanrop (10 942 in / 1 323 ut tokens) + 1 bildgenerering (175 in / 1 449 ut), ca 33 s. QC-avvikelse 0.117 (under 0.25).
+- Iakttagelse: den genererade bilden fick mörk bakgrund med sken trots "plain white paper" och blev mer polerad än en handteckning. Analysen flaggade då `has_background`. Prompten behöver skärpas innan vi litar på referensen.
+
+## Fortfarande ej verifierat
+- Fullkörning på 10–15 **riktiga** deltagarteckningar (`test_live_4`), kostnad i USD (priser saknas), tröskel och vikter (0.25 och viktningen är gissningar).
+- `figure_height` föll från 76 (profil) till 9 (bild) i det syntetiska test 2, men låg rimligt i rökkörningen (60 → 95). Spridningen mellan profil och bild är större än jag vill för storleksfälten.
 
 ## Så kör du verifieringen
 ```bash
