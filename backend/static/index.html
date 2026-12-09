@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="sv"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MEDELTOMTEN</title>
+<style>
+ body{font:16px/1.4 system-ui,sans-serif;background:#12161c;color:#e8eaed;margin:0;padding:2rem;max-width:1100px;margin:auto}
+ h1{letter-spacing:.15em} button{font:inherit;padding:.6rem 1.2rem;border:0;border-radius:6px;background:#c0392b;color:#fff;cursor:pointer}
+ button:disabled{opacity:.4} .sec{background:#1c222b;border-radius:10px;padding:1.2rem;margin:1rem 0}
+ .grid{display:flex;flex-wrap:wrap;gap:.5rem} .grid img{height:90px;border-radius:4px;background:#fff}
+ .big{display:flex;gap:2rem;flex-wrap:wrap;justify-content:center} .big figure{margin:0;text-align:center}
+ .big img{max-height:420px;max-width:100%;background:#fff;border-radius:8px} figcaption{margin-top:.5rem;font-size:1.1rem}
+ table{border-collapse:collapse;width:100%} td{padding:.3rem .6rem;border-bottom:1px solid #2c3440} td img{height:48px;background:#fff}
+ progress{width:100%} .hide{display:none} .err{color:#ff8a80}
+</style>
+<h1>MEDELTOMTEN</h1>
+
+<div class="sec" id="up">
+ <b>1. Teckningar</b> <span id="count">0 st</span><br><br>
+ <input type="file" id="files" accept="image/*" multiple>
+ <button id="send">Ladda upp</button> <button id="wipe" style="background:#555">Radera allt</button>
+ <p class="err" id="rej"></p><div class="grid" id="thumbs"></div>
+</div>
+
+<div class="sec" id="run">
+ <b>2. Skapa Genomsnittstomten och ranka</b><br><br>
+ <button id="go">Analysera</button>
+ <p id="step"></p><progress id="bar" class="hide" value="0" max="1"></progress><p class="err" id="err"></p>
+</div>
+
+<div class="sec hide" id="act1">
+ <h2 style="text-align:center">Så här ser den genomsnittliga tomten ut</h2>
+ <div class="big"><figure><img id="avg1"></figure></div>
+ <p style="text-align:center"><button id="reveal">Avslöja vem som ritade den mest genomsnittliga</button></p>
+</div>
+
+<div class="sec hide" id="act2">
+ <h2 style="text-align:center">MATCH FOUND — mest genomsnittlig</h2>
+ <div class="big">
+  <figure><img id="avg2"><figcaption>Genomsnittstomten</figcaption></figure>
+  <figure><img id="win"><figcaption id="wincap"></figcaption></figure>
+ </div>
+ <h3>Ranking</h3><table id="rank"></table>
+ <p style="color:#9aa4b2">Likhetsvärde = medel av sju delpoäng (form, färger, näsa, skägg, mössa, ansiktsdelar, helhet), 0–100, satt av en bildmodell som jämfört teckningen med den genererade Genomsnittstomten. Poängen är en bedömning, inte en exakt mätning.</p>
+</div>
+
+<script>
+const $=id=>document.getElementById(id), j=(u,o)=>fetch(u,o).then(r=>r.ok?r.json():r.json().then(e=>{throw new Error(e.detail)}));
+let ids=[];
+function addThumbs(list){list.forEach(i=>{const im=new Image();im.src='/api/drawings/'+i;im.title=i;$('thumbs').append(im)});ids.push(...list);$('count').textContent=ids.length+' st'}
+$('send').onclick=async()=>{
+ const fd=new FormData();[...$('files').files].forEach(f=>fd.append('files',f));
+ const r=await j('/api/drawings',{method:'POST',body:fd});
+ addThumbs(r.saved);$('rej').textContent=r.rejected.map(x=>x.file+': '+x.error).join('; ');$('files').value='';
+};
+$('wipe').onclick=async()=>{if(confirm('Radera alla teckningar och resultat?')){await j('/api/session',{method:'DELETE'});location.reload()}};
+$('go').onclick=async()=>{
+ $('err').textContent='';$('go').disabled=true;$('bar').classList.remove('hide');
+ try{await j('/api/analyze',{method:'POST'})}catch(e){$('err').textContent=e.message;$('go').disabled=false;return}
+ poll();
+};
+async function poll(){
+ const s=await j('/api/status');
+ $('step').textContent=s.step;$('bar').max=s.total||1;$('bar').value=s.done;
+ if(s.state==='running')return setTimeout(poll,1000);
+ $('go').disabled=false;
+ if(s.state==='failed')return $('err').textContent=s.error;
+ $('avg1').src='/api/average.png?'+Date.now();$('act1').classList.remove('hide');
+}
+$('reveal').onclick=async()=>{
+ const {ranking}=await j('/api/result'),w=ranking[0];
+ $('avg2').src=$('avg1').src;$('win').src='/api/drawings/'+w.id;
+ $('wincap').textContent=`${w.id} — likhet ${w.similarity.toFixed(1)}`;
+ $('rank').innerHTML=ranking.map(r=>`<tr><td>#${r.rank}</td><td><img src="/api/drawings/${r.id}"></td><td>${r.id}</td><td>${r.similarity.toFixed(1)}</td></tr>`).join('');
+ $('act1').classList.add('hide');$('act2').classList.remove('hide');
+};
+// återuppta efter omladdning
+(async()=>{
+ addThumbs((await j('/api/drawings')).ids);
+ const s=await j('/api/status');
+ const r=await fetch('/api/result');
+ if(s.state==='running'){$('bar').classList.remove('hide');poll()}
+ else if(r.ok){$('avg1').src='/api/average.png?'+Date.now();$('act1').classList.remove('hide')}
+})();
+</script>
