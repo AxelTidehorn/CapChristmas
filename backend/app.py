@@ -7,10 +7,12 @@ from fastapi.staticfiles import StaticFiles
 from PIL import Image, ImageOps
 
 import pipeline
+from services.openai_service import OpenAIService
 
 DATA = Path(os.getenv("CAPXMAS_DATA", Path(__file__).parent.parent / "data"))
 DRAW = DATA / "drawings"
-AVG = DATA / "average.png"
+AVG = DATA / "average_ai.png"
+PIXAVG = DATA / "average_pixel.png"
 RESULT = DATA / "result.json"
 MAX_BYTES = 20 * 1024 * 1024
 DRAW.mkdir(parents=True, exist_ok=True)
@@ -20,9 +22,8 @@ status = {"state": "idle", "step": "", "done": 0, "total": 0, "error": None}
 lock = threading.Lock()
 
 
-def get_client():
-    from openai import OpenAI  # kräver OPENAI_API_KEY i miljön
-    return OpenAI()
+def get_service():
+    return OpenAIService()  # kräver OPENAI_API_KEY i miljön
 
 
 def drawings() -> dict[str, str]:
@@ -71,14 +72,15 @@ def analyze():
         if status["state"] == "running":
             raise HTTPException(409, "Analys pågår redan")
         status.update(state="running", step="Startar", done=0, total=len(d), error=None)
-    RESULT.unlink(missing_ok=True)
+    for p in (RESULT, AVG, PIXAVG):
+        p.unlink(missing_ok=True)
 
     def job():
         try:
             def prog(step, done, total):
                 status.update(step=step, done=done, total=total)
-            _, ranking = pipeline.run(get_client(), d, str(AVG), prog)
-            RESULT.write_text(json.dumps({"ranking": ranking}, ensure_ascii=False))
+            res = pipeline.run(get_service(), d, str(DATA), prog)
+            RESULT.write_text(json.dumps(res, ensure_ascii=False))
             status.update(state="done", step="Klar")
         except Exception as e:
             status.update(state="failed", error=f"{type(e).__name__}: {e}")
@@ -99,16 +101,23 @@ def result():
     return json.loads(RESULT.read_text())
 
 
-@app.get("/api/average.png")
+@app.get("/api/average_ai.png")
 def average():
     if not AVG.exists():
         raise HTTPException(404)
     return FileResponse(AVG, headers={"Cache-Control": "no-store"})
 
 
+@app.get("/api/average_pixel.png")
+def average_pixel():
+    if not PIXAVG.exists():
+        raise HTTPException(404)
+    return FileResponse(PIXAVG, headers={"Cache-Control": "no-store"})
+
+
 @app.delete("/api/session")
 def reset():
-    for p in [*DRAW.glob("*.jpg"), AVG, RESULT]:
+    for p in [*DRAW.glob("*.jpg"), AVG, PIXAVG, RESULT, *(DATA / "analysis_cache").glob("*.json")]:
         p.unlink(missing_ok=True)
     status.update(state="idle", step="", done=0, total=0, error=None)
     return {"ok": True}

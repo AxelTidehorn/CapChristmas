@@ -35,11 +35,12 @@
 <div class="sec hide" id="act2">
  <h2 style="text-align:center">MATCH FOUND — mest genomsnittlig</h2>
  <div class="big">
-  <figure><img id="avg2"><figcaption>Genomsnittstomten</figcaption></figure>
+  <figure><img id="avg2"><figcaption>Genomsnittstomten (AI-genererad)</figcaption></figure>
   <figure><img id="win"><figcaption id="wincap"></figcaption></figure>
  </div>
- <h3>Ranking</h3><table id="rank"></table>
- <p style="color:#9aa4b2">Likhetsvärde = medel av sju delpoäng (form, färger, näsa, skägg, mössa, ansiktsdelar, helhet), 0–100, satt av en bildmodell som jämfört teckningen med den genererade Genomsnittstomten. Poängen är en bedömning, inte en exakt mätning.</p>
+ <h3>Ranking (lägst distans vinner)</h3><table id="rank"></table>
+ <p style="color:#9aa4b2">Distans = viktat medel (0–1) av skillnader i extraherade egenskaper (proportioner, mössa, ansikte, ögon, näsa, skägg, färger m.m.) mellan teckningen och Genomsnittstomten. Båda analyseras av en bildmodell med samma schema; själva rankingen är ren beräkning, modellen väljer ingen vinnare.</p>
+ <details><summary>Diagnostik: pixelmedelbild (ej officiell)</summary><img id="pix" style="height:200px;background:#fff"></details>
 </div>
 
 <script>
@@ -63,14 +64,14 @@ async function poll(){
  if(s.state==='running')return setTimeout(poll,1000);
  $('go').disabled=false;
  if(s.state==='failed')return $('err').textContent=s.error;
- $('avg1').src='/api/average.png?'+Date.now();$('act1').classList.remove('hide');
+ $('avg1').src='/api/average_ai.png?'+Date.now();$('act1').classList.remove('hide');
 }
 $('reveal').onclick=async()=>{
  const {ranking}=await j('/api/result'),w=ranking[0];
  $('avg2').src=$('avg1').src;$('win').src='/api/drawings/'+w.id;
- $('wincap').textContent=`${w.id} — likhet ${w.similarity.toFixed(1)}`;
- $('rank').innerHTML=ranking.map(r=>`<tr><td>#${r.rank}</td><td><img src="/api/drawings/${r.id}"></td><td>${r.id}</td><td>${r.similarity.toFixed(1)}</td></tr>`).join('');
- $('act1').classList.add('hide');$('act2').classList.remove('hide');
+ $('wincap').textContent=`${w.id} — distans ${w.distance.toFixed(3)}`;
+ $('rank').innerHTML=ranking.map(r=>`<tr><td>#${r.rank}</td><td><img src="/api/drawings/${r.id}"></td><td>${r.id}</td><td>${r.distance.toFixed(3)}</td></tr>`).join('');
+ $('pix').src='/api/average_pixel.png';$('act1').classList.add('hide');$('act2').classList.remove('hide');
 };
 // återuppta efter omladdning
 (async()=>{
@@ -78,6 +79,6 @@ $('reveal').onclick=async()=>{
  const s=await j('/api/status');
  const r=await fetch('/api/result');
  if(s.state==='running'){$('bar').classList.remove('hide');poll()}
- else if(r.ok){$('avg1').src='/api/average.png?'+Date.now();$('act1').classList.remove('hide')}
+ else if(r.ok){$('avg1').src='/api/average_ai.png?'+Date.now();$('act1').classList.remove('hide')}
 })();
 </script>
