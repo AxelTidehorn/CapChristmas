@@ -289,3 +289,14 @@ def test_profile_framed_fields_only_over_modal_extent():
     assert "tip tip" not in q and ", ." not in q and "legs and boots" in q and "Not drawn: " in q  # ben följer utsnittet; bälte m.m. saknas i basfallet
     face = features.image_prompt(base_features(body_extent="face_only"))
     assert "legs and boots" not in face and "No body visible" in face
+
+
+def test_thumb_endpoint(tmp_path, monkeypatch):
+    import app as appmod
+    from fastapi.testclient import TestClient
+    monkeypatch.setattr(appmod, "DATA", tmp_path); monkeypatch.setattr(appmod, "DRAW", tmp_path / "drawings"); (tmp_path / "drawings").mkdir()
+    Image.new("RGB", (1200, 900), "red").save(tmp_path / "drawings" / "t001.jpg")
+    t = TestClient(appmod.app)
+    r = t.get("/api/thumbs/t001"); assert r.status_code == 200
+    assert max(Image.open(io.BytesIO(r.content)).size) == 320
+    assert t.get("/api/thumbs/..%2Fx").status_code == 404 and t.get("/api/thumbs/nope").status_code == 404

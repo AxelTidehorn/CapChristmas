@@ -28,10 +28,11 @@ Projektorvy som bara läser det **låsta** resultatet (`/api/show`). Tillstånde
 Faser: standby (bara titel) → composite → identify → narrowing → **reveal → topp 5 → mest avvikande → galleri**.
 - Uppbyggnaden (composite → narrowing) går på timer och kan pausas. **Från avslöjandet och framåt byter du steg själv.** Genomsnittstomten står kvar i alla vyer efter avslöjandet.
 - Styrning: knapparna på `/` (Start, Bakåt, Nästa, Pausa, Fortsätt, Spela om, Återställ, visar aktuell fas) eller tangenter i `/show`-fönstret: mellanslag/→ nästa, ← bakåt, P paus. Återställ finns inte på tangentbordet.
-- Composite bygger först ett riktigt löpande pixelmedel av teckningarna (canvas), sedan tonas den AI-genererade Genomsnittstomten in; bildtexterna säger vilken som visas.
+- Composite: teckningarna dyker upp som ett rutnät (kontaktark) med en skanlinje, tiles flyger in mot mitten och Genomsnittstomten (AI) tonas in. Allt är en ren funktion av tiden, så paus, bakåt och omladdning fungerar. Rutnätet använder miniatyrer (`/api/thumbs/{id}`, 320 px).
+- Matchning: under identify och narrowing visas en röd **NO MATCH** som pulsar mjukt per bild (inget hårt blink, minst 0,35 s per bild); vid avslöjandet visas ett grönt **MATCH** med grön glöd på vinnaren. NO MATCH är teater och ingen mätning: samma teckning som senare vinner visas också med NO MATCH tidigare, eftersom vinnaren annars skulle avslöjas i förtid.
 - Servern skickar inte kandidater, vinnare, topp 5, mest avvikande eller full ranking före respektive steg. Kandidater visas i fast pseudoslumpordning.
 - Ingen stroboskopeffekt; `prefers-reduced-motion` stänger av animationerna. Inget ljud.
-- Begränsningar: identify tar `n*0,3` s (6–24 s); testad bara i Chromium på 1600×900 med 5 och 15 bilder; galleriet är inte testat med 75 bilder.
+- Begränsningar: identify tar `n*0,35` s (6–28 s); testad bara i Chromium på 1600×900 med 5 och 15 bilder; galleriet är inte testat med 75 bilder.
 
 Data (uppladdningar, genomsnittsbild, resultat) ligger i `data/` (gitignored); "Radera allt" tömmer den.
 Test: `cd backend && python -m pytest` (mockar, ingen nyckel). Riktiga API-tester och vad som är verifierat: se `docs/VERIFICATION.md`. Nästa steg för registrering/normalisering: `docs/NEXT_STEPS.md`.

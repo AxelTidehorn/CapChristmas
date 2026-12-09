@@ -2,7 +2,7 @@
 <html lang="sv"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MEDELTOMTEN — show</title>
 <style>
- :root{--g:#f2d58a;--c:#ff6b5e;--bg:#06150d}
+ :root{--g:#f2d58a;--c:#ff6b5e;--bg:#06150d;--ok:#4be37d;--no:#ff3b3b}
  *{box-sizing:border-box} html,body{margin:0;height:100%;overflow:hidden;cursor:none}
  body{font-family:"Courier New",monospace;background:radial-gradient(ellipse at 50% 120%,#3a0d10 0,var(--bg) 60%);color:var(--g)}
  #standby{position:fixed;inset:0;background:#fff;color:#111;display:grid;place-items:center;text-align:center;font-family:Helvetica,Arial,sans-serif}
@@ -24,8 +24,17 @@
  @keyframes s{from{top:0}to{top:100%}}
  #res{display:grid;grid-template-columns:repeat(5,1fr);gap:1.5vw;width:92vw} #res .it{text-align:center;font-size:2vh}
  .it img{width:100%;aspect-ratio:1;object-fit:contain;background:#fff;border:1px solid #8a6d2a}
- .fade{transition:opacity 1s linear} .win{border:3px solid var(--c)}
- @media (prefers-reduced-motion:reduce){.scan{animation:none;display:none}.fade{transition:none}}
+ .fade{transition:opacity 1s linear} .win{border:3px solid var(--ok);box-shadow:0 0 4vh rgba(75,227,125,.55)}
+ .big.ok{color:var(--ok);text-shadow:0 0 2vh rgba(75,227,125,.5)}
+ .flag{position:absolute;left:6%;right:6%;bottom:6%;padding:1vh 0;text-align:center;font-weight:bold;font-size:4.2vh;letter-spacing:.3em;color:#fff;z-index:2;opacity:0}
+ .flag.no{background:rgba(205,25,25,.9)} .flag.yes{background:rgba(25,150,70,.94);opacity:1;animation:pop .5s ease-out}
+ @keyframes pop{from{transform:scale(1.5);opacity:0}to{transform:scale(1);opacity:1}}
+ .tile{position:absolute;background:#fff;border:1px solid #8a6d2a;object-fit:contain;opacity:0;will-change:transform,opacity}
+ #area{position:relative;width:84vw;height:70vh}
+ #area .scanx{position:absolute;top:0;bottom:0;width:2px;background:var(--g);opacity:.75}
+ #area .ctr{position:absolute;left:50%;top:50%;width:min(68vh,40vw);aspect-ratio:1;margin:calc(min(68vh,40vw)/-2) 0 0 calc(min(68vh,40vw)/-2);opacity:0;background:#fff;border:1px solid #8a6d2a}
+ #area .ctr img{width:100%;height:100%;object-fit:contain}
+ @media (prefers-reduced-motion:reduce){.scan{animation:none;display:none}.fade{transition:none}.flag.yes{animation:none}}
  #wait{position:fixed;inset:0;display:none;place-items:center;background:var(--bg);font-size:3vh}
 </style>
 
@@ -40,9 +49,8 @@
 
 <script>
 const $=id=>document.getElementById(id), RM=matchMedia('(prefers-reduced-motion:reduce)').matches;
-const img=(src,cls='')=>`<img src="${src}" class="${cls}">`, D=id=>'/api/drawings/'+id;
-let S=null, t0=0, cache={}, built=0, kind=null;
-const imgs={}; const load=id=>imgs[id]||(imgs[id]=Object.assign(new Image(),{src:D(id)}));
+const img=(src,cls='')=>`<img src="${src}" class="${cls}">`, D=id=>'/api/drawings/'+id, T=id=>'/api/thumbs/'+id;
+let S=null, t0=0, cache={}, kind=null;
 
 async function poll(){
  try{S=await (await fetch('/api/show')).json();t0=performance.now()}catch(e){}
@@ -50,8 +58,7 @@ async function poll(){
 }
 const el=()=>S?S.elapsed+(S.running?(performance.now()-t0)/1000:0):0;
 
-function layout(k,html){ if(kind!==k){kind=k;$('main').innerHTML=html;built=0} }
-const canvasPx=640;
+function layout(k,html){ if(kind!==k){kind=k;cache={};$('main').innerHTML=html} }
 
 function frame(){
  requestAnimationFrame(frame);
@@ -63,39 +70,48 @@ function frame(){
  const e=el(), d=S.duration, p=d?Math.min(1,e/d):1, N=S.n;
  $('ph').textContent=S.phase.toUpperCase()+(S.running||S.duration==null?'':' — PAUSED');
  if(S.phase==='composite'){
-  layout('comp',`<div class="frame"><canvas id="cv" width="${canvasPx}" height="${canvasPx}"></canvas>${img('/api/average_ai.png','fade').replace('<img','<img id="ai" style="opacity:0"')}<div class="scan"></div><div class="cap" id="cap"></div></div>`);
-  const build=RM?1:Math.min(1,p/.7), k=Math.ceil(build*N), cv=$('cv'), g=cv.getContext('2d');
-  if(k<built){built=0}
-  while(built<k){ // löpande medelvärde: bild k ritas med alpha 1/k
-   const id=S.order[built], im=load(id); if(!im.complete)break;
-   const t=cache.t||(cache.t=document.createElement('canvas'));t.width=t.height=canvasPx;const tg=t.getContext('2d');
-   tg.fillStyle='#fff';tg.fillRect(0,0,canvasPx,canvasPx);const sc=Math.min(canvasPx/im.naturalWidth,canvasPx/im.naturalHeight);
-   tg.drawImage(im,(canvasPx-im.naturalWidth*sc)/2,(canvasPx-im.naturalHeight*sc)/2,im.naturalWidth*sc,im.naturalHeight*sc);
-   g.globalAlpha=built===0?1:1/(built+1);g.drawImage(t,0,0);built++;
+  // Kontaktark: riktiga teckningar dyker upp i ett rutnät, flyger sedan in mot mitten och ersätts av den AI-genererade Genomsnittstomten.
+  layout('comp',`<div id="area"><div class="scanx" id="sx"></div><div class="ctr" id="ctr"><img src="/api/average_ai.png"></div><div class="cap" id="cap" style="bottom:-6vh"></div></div>`);
+  const ar=$('area'); if(cache.gridN!==N||cache.gridW!==innerWidth){ // (om)bygg rutnät
+   cache.gridN=N;cache.gridW=innerWidth; ar.querySelectorAll('.tile').forEach(t=>t.remove());
+   const W=ar.clientWidth,H=ar.clientHeight, cols=Math.ceil(Math.sqrt(N*W/H)), rows=Math.ceil(N/cols), cell=Math.min(W/cols,H/rows), sz=cell*.88;
+   cache.tiles=S.order.map((id,i)=>{const im=new Image();im.className='tile';im.src=T(id);
+    const x=(W-cols*cell)/2+(i%cols)*cell+(cell-sz)/2, y=(H-rows*cell)/2+Math.floor(i/cols)*cell+(cell-sz)/2;
+    Object.assign(im.style,{left:x+'px',top:y+'px',width:sz+'px',height:sz+'px'});ar.insertBefore(im,$('sx'));
+    return {im,dx:W/2-(x+sz/2),dy:H/2-(y+sz/2)}});
   }
-  const x=RM?1:Math.max(0,(p-.7)/.3); $('ai').style.opacity=x; $('cv').style.opacity=1-x;
-  $('cap').textContent=x<=0?`COMPOSITE BUILD  ${Math.min(built,N)}/${N}  (PIXELMEDEL)`:'SYNTHESIS — GENOMSNITTSTOMTE (AI)';
+  const cl=(v)=>Math.max(0,Math.min(1,v)), ez=v=>v*v*(3-2*v), q=RM?1:p;
+  cache.tiles.forEach((t,i)=>{
+   const f=i/N, ap=cl((q-f*.5)/.05), cv=cl((q-.6-f*.1)/.18), c=ez(cv);
+   t.im.style.opacity=RM?0:ap*(1-c); t.im.style.transform=`translate(${t.dx*c}px,${t.dy*c}px) scale(${(.85+.15*ez(ap))*(1-.75*c)})`});
+  const x=ez(cl((q-.82)/.18)); $('ctr').style.opacity=x; $('ctr').style.transform=`scale(${.92+.08*x})`;
+  $('sx').style.left=(cl(q/.5)*100)+'%'; $('sx').style.opacity=RM||q>.55?0:.75;
+  $('cap').textContent=q<.6?`COMPOSITE BUILD  ${Math.min(N,Math.ceil(q/.5*N))}/${N}  SUBJECTS LOADED`:q<.82?'CONVERGING':'SYNTHESIS — GENOMSNITTSTOMTE (AI)';
   $('l').textContent='SAMPLE N='+N;$('r').textContent='';
  }
+ const flash=(f)=>RM?1:(f<.12?f/.12:1-.8*(f-.12)/.88);  // mjuk puls per bild, ingen hård blink
+ const noFlag=(f)=>{const o=flash(f),fl=$('flag'),fr=$('sub');fl.style.opacity=o;fr.style.boxShadow=`0 0 ${3*o}vh rgba(255,40,40,${.7*o})`;fr.style.borderColor=o>.3?'#ff3b3b':'#8a6d2a'};
  if(S.phase==='identify'){
-  layout('id',`<div class="frame"><img id="cur"><div class="scan"></div><div class="cap" id="cap"></div></div><div class="frame"><img src="/api/average_ai.png"><div class="cap">REFERENCE</div></div>`);
+  layout('id',`<div class="frame" id="sub"><img id="cur"><div class="scan"></div><div class="flag no" id="flag">NO MATCH</div><div class="cap" id="cap"></div></div><div class="frame"><img src="/api/average_ai.png"><div class="cap">REFERENCE</div></div>`);
   const i=Math.min(N-1,Math.floor(p*N)), id=S.order[i]; if(cache.cur!==id){cache.cur=id;$('cur').src=D(id)}
+  noFlag(p*N-i);
   $('cap').textContent=`SUBJECT SEARCH  ${i+1}/${N}  ${id.toUpperCase()}`;$('l').textContent='COMPARING AGAINST REFERENCE';$('r').textContent='';
  }
  if(S.phase==='narrowing'){
-  layout('nar',`<div class="frame"><img id="cur"><div class="scan"></div><div class="cap" id="cap"></div></div><div class="frame"><img src="/api/average_ai.png"><div class="cap">REFERENCE</div></div>`);
-  const c=S.candidates, i=RM?0:Math.floor(e*1.2)%c.length, id=c[i]; if(cache.cur!==id){cache.cur=id;$('cur').src=D(id)}
+  layout('nar',`<div class="frame" id="sub"><img id="cur"><div class="scan"></div><div class="flag no" id="flag">NO MATCH</div><div class="cap" id="cap"></div></div><div class="frame"><img src="/api/average_ai.png"><div class="cap">REFERENCE</div></div>`);
+  const c=S.candidates, k=e*1.2, i=RM?0:Math.floor(k)%c.length, id=c[i]; if(cache.cur!==id){cache.cur=id;$('cur').src=D(id)}
+  noFlag(k-Math.floor(k));
   $('cap').textContent=`NARROWING  ${c.length} CANDIDATES  ${id.toUpperCase()}`;$('l').textContent='CANDIDATES REMAINING: '+c.length;
  }
  if(S.phase==='reveal'){
   const w=S.winners;
   layout('rev',`<div class="frame"><img src="/api/average_ai.png"><div class="cap">GENOMSNITTSTOMTEN</div></div>
-   <div><div class="big">★ MATCH FOUND ★</div><div class="sub">MEST GENOMSNITTLIG${w.length>1?' (DELAD FÖRSTAPLATS)':''}</div><div class="sub">${w.map(x=>x.id.toUpperCase()).join(' + ')} — DISTANS ${w[0].distance.toFixed(3)}</div></div>
-   <div class="frame win">${w.map((x,i)=>`<img src="${D(x.id)}" ${w.length>1?`style="width:${100/w.length}%;left:${i*100/w.length}%"`:''}>`).join('')}</div>`);
+   <div><div class="big ok">★ MATCH FOUND ★</div><div class="sub">MEST GENOMSNITTLIG${w.length>1?' (DELAD FÖRSTAPLATS)':''}</div><div class="sub">${w.map(x=>x.id.toUpperCase()).join(' + ')} — DISTANS ${w[0].distance.toFixed(3)}</div></div>
+   <div class="frame win">${w.map((x,i)=>`<img src="${D(x.id)}" ${w.length>1?`style="width:${100/w.length}%;left:${i*100/w.length}%"`:''}>`).join('')}<div class="flag yes">MATCH</div></div>`);
   $('l').textContent='MATCH CONFIRMED';
  }
  const ref=w=>`<div class="frame" style="width:${w}"><img src="/api/average_ai.png"><div class="cap">GENOMSNITTSTOMTEN</div></div>`, REF=ref("min(60vh,26vw)");
- const card=(x,big)=>`<div class="it" style="width:${big?'24vw':'11.5vw'};text-align:center">${img(D(x.id))}<br>#${x.rank}${x.tied?' (delad)':''} ${x.id.toUpperCase()}<br>${x.distance.toFixed(3)}</div>`;
+ const card=(x,big)=>`<div class="it" style="width:${big?'24vw':'11.5vw'};text-align:center">${img(T(x.id))}<br>#${x.rank}${x.tied?' (delad)':''} ${x.id.toUpperCase()}<br>${x.distance.toFixed(3)}</div>`;
  if(S.phase==='top5'){
   layout('t5',REF+`<div><div class="sub" style="margin:0 0 2vh">TOPP 5 — LÄGST DISTANS</div><div style="display:flex;gap:1vw">${S.top5.map(x=>card(x)).join('')}</div></div>`);
   $('l').textContent='TOP 5';
@@ -107,7 +123,7 @@ function frame(){
  if(S.phase==='gallery'){
   const r=S.ranking, cols=Math.ceil(Math.sqrt(r.length*1.9));
   layout('ga',`<div style="display:flex;gap:2vw;align-items:center;width:94vw">${ref('min(32vh,18vw)')}
-   <div class="it" style="flex:1;display:grid;grid-template-columns:repeat(${cols},1fr);gap:.6vw;font-size:${Math.max(1,2.2-cols*.12)}vh">${r.map(x=>`<div style="text-align:center">${img(D(x.id))}#${x.rank}</div>`).join('')}</div></div>`);
+   <div class="it" style="flex:1;display:grid;grid-template-columns:repeat(${cols},1fr);gap:.6vw;font-size:${Math.max(1,2.2-cols*.12)}vh">${r.map(x=>`<div style="text-align:center">${img(T(x.id))}#${x.rank}</div>`).join('')}</div></div>`);
   $('l').textContent='RANKING — '+r.length+' BIDRAG';
  }
 }

@@ -82,6 +82,21 @@ def start_job(step: str, total: int, fn):
     return status
 
 
+@app.get("/api/thumbs/{id}")
+def thumb(id: str):
+    """Miniatyr (320 px) för showen; cachad på disk med mtime i namnet så ersatta bilder aldrig ger gammal miniatyr."""
+    if id not in drawings():
+        raise HTTPException(404)
+    src = DRAW / f"{id}.jpg"
+    t = DATA / "thumbs" / f"{id}_{src.stat().st_mtime_ns}.jpg"
+    if not t.exists():
+        t.parent.mkdir(exist_ok=True)
+        im = Image.open(src).convert("RGB")
+        im.thumbnail((320, 320))
+        im.save(t, quality=82)
+    return FileResponse(t)
+
+
 @app.post("/api/analyze")
 def analyze():
     d = drawings()
@@ -177,7 +192,7 @@ def average_pixel():
 
 @app.delete("/api/session")
 def reset():
-    for p in [*DRAW.glob("*.jpg"), *DATA.glob("average_ai_attempt*.png"), AVG, PIXAVG, RESULT, DRAFT, *(DATA / "analysis_cache").glob("*.json")]:
+    for p in [*DRAW.glob("*.jpg"), *(DATA / "thumbs").glob("*.jpg"), *DATA.glob("average_ai_attempt*.png"), AVG, PIXAVG, RESULT, DRAFT, *(DATA / "analysis_cache").glob("*.json")]:
         p.unlink(missing_ok=True)
     pres.reset()
     status.update(state="idle", step="", done=0, total=0, error=None)

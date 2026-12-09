@@ -8,7 +8,7 @@ P = {n: i for i, n in enumerate(PHASES)}
 
 
 def durations(n: int) -> dict:
-    return {"composite": 7, "identify": min(24, max(6, n * 0.3)), "narrowing": 5}
+    return {"composite": 7, "identify": min(28, max(6, n * 0.35)), "narrowing": 5}
 
 
 class Presentation:
