@@ -128,7 +128,7 @@ def test_draft_then_lock_ranks_against_analysed_generated_image(tmp_path):
     draft = pipeline.build_draft(v, d, str(tmp_path))
     assert draft["average_ai"]["features"]["nose_size"] == 50 and draft["profile"]["nose_size"] == 45
     assert "ranking" not in draft and (tmp_path / "average_ai.png").exists() and (tmp_path / "average_pixel.png").exists()
-    assert len(v.client.lums) == 5 and "Nose:" in v.client.prompts[0]
+    assert len(v.client.lums) == 5 and "nose" in v.client.prompts[0]
     res = pipeline.lock(str(tmp_path))
     assert [r["id"] for r in res["ranking"]] == ["t01", "t02", "t00", "t03"]  # |60-50|<|20-50|<|100-50|<|0-50| → 10,30,50,50
     assert res["ranking"][2]["rank"] == res["ranking"][3]["rank"] == 3 and res["ranking"][2]["tied"]

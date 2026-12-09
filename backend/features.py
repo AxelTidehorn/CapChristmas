@@ -5,9 +5,9 @@ FIELDS är enda sanningskällan: JSON-schemat, valideringen, profilen och distan
 import os
 from collections import Counter
 
-ALGO_VERSION = "2.1"
-ANALYSIS_PROMPT_VERSION = "analysis-2"
-GENERATION_PROMPT_VERSION = "generation-2"
+ALGO_VERSION = "2.2"
+ANALYSIS_PROMPT_VERSION = "analysis-3"
+GENERATION_PROMPT_VERSION = "generation-3"
 
 SCALE = "heltal 0–100"
 COLORS = ["red", "white", "black", "pink", "skin", "gray", "blue", "green", "yellow", "brown", "uncolored", "other"]
@@ -15,6 +15,12 @@ COLORS = ["red", "white", "black", "pink", "skin", "gray", "blue", "green", "yel
 FIELDS = {
     "figure_height":   ("num", None, 2, "andel av ritytans höjd som tomten tar (100 = hela höjden)"),
     "figure_width":    ("num", None, 2, "andel av ritytans bredd som tomten tar"),
+    "art_style":       ("enum", ["childlike_scribble", "simple_crayon", "colored_pencil", "marker_cartoon", "clean_vector_cartoon",
+                                 "detailed_illustration", "line_art_only", "other"], 3, "teckningens stil/skicklighetsnivå och medium"),
+    "line_style":      ("enum", ["shaky", "even", "sketchy", "bold"], 1, "linjernas karaktär"),
+    "detail_level":    ("num", None, 2, "detaljrikedom (0 = några få enkla former, 100 = mycket detaljerad med skuggning/textur)"),
+    "fill_style":      ("enum", ["outline_only", "partly_colored", "fully_colored", "shaded"], 1, "hur mycket som är färglagt"),
+    "pose":            ("enum", ["arms_down", "arms_up", "one_arm_raised", "holding_item", "other"], 1, "figurens pose/armar"),
     "body_shape":      ("enum", ["narrow", "medium", "round", "other"], 2, "kroppens övergripande form"),
     "hat_shape":       ("enum", ["pointed_drooping", "pointed_straight", "round", "other", "none"], 2, "mössans form"),
     "hat_size":        ("num", None, 1, "mössans storlek relativt huvudet"),
@@ -94,6 +100,11 @@ NEAR_COLOR = _near(("red", "pink", .5), ("red", "brown", .3), ("white", "gray", 
                    ("skin", "white", .4), ("skin", "uncolored", .4), ("white", "uncolored", .3), ("blue", "green", .2), ("brown", "yellow", .2))
 NEAR = {
     "body_shape": _near(("narrow", "medium", .5), ("medium", "round", .5)),
+    "art_style": _near(("childlike_scribble", "simple_crayon", .5), ("simple_crayon", "colored_pencil", .4), ("marker_cartoon", "clean_vector_cartoon", .6),
+                       ("colored_pencil", "detailed_illustration", .4), ("clean_vector_cartoon", "detailed_illustration", .3), ("line_art_only", "childlike_scribble", .2)),
+    "line_style": _near(("shaky", "sketchy", .5), ("even", "bold", .4)),
+    "fill_style": _near(("partly_colored", "fully_colored", .5), ("fully_colored", "shaded", .5), ("outline_only", "partly_colored", .3)),
+    "pose": _near(("arms_up", "one_arm_raised", .5), ("arms_down", "holding_item", .3), ("one_arm_raised", "holding_item", .3)),
     "hat_shape": _near(("pointed_drooping", "pointed_straight", .5), ("pointed_straight", "round", .2)),
     "eye_style": _near(("dots", "circles", .5), ("dots", "lines", .3)),
     "nose_shape": _near(("round", "oval", .5), ("round", "triangular", .2), ("oval", "triangular", .2)),
@@ -152,20 +163,42 @@ def quality_check(prof: dict, ref: dict, threshold: float | None = None) -> dict
                               "contribution": round(bd[k], 4)} for k in worst if bd[k] > 0]}
 
 
+_lvl = lambda v, words: words[min(len(words) - 1, int(v / 100 * len(words)))]
+_COL = {"uncolored": "left uncolored", "skin": "peach skin-tone", "other": "unusual color"}
+_STYLE = {"childlike_scribble": "a naive childlike drawing by a non-artist: wobbly uneven lines, very simple shapes, slightly off proportions",
+          "simple_crayon": "a simple crayon drawing with thick waxy strokes", "colored_pencil": "a coloured-pencil drawing with visible hatching",
+          "marker_cartoon": "a marker cartoon with bold outlines and flat colors", "clean_vector_cartoon": "a clean flat vector-style cartoon",
+          "detailed_illustration": "a detailed illustration with shading and texture", "line_art_only": "a plain black pen line drawing",
+          "other": "a hand drawing"}
+_LINE = {"shaky": "shaky, uneven lines", "even": "even, clean lines", "sketchy": "loose, sketchy lines", "bold": "thick, bold outlines"}
+_FILL = {"outline_only": "outlines only, no colouring", "partly_colored": "only partly coloured in, leaving some areas uncoloured",
+         "fully_colored": "fully coloured in", "shaded": "coloured with shading"}
+_POSE = {"arms_down": "arms hanging down at the sides", "arms_up": "both arms raised up", "one_arm_raised": "one arm raised, waving",
+         "holding_item": "holding an item", "other": "a neutral pose"}
+
+
 def image_prompt(p: dict) -> str:
-    """Deterministisk bildprompt ur profilen (ingen LLM i mellanledet)."""
-    n = lambda k: round(p[k])  # 0–100
-    yn = lambda k, s: s if p[k] else ""
-    parts = [
-        f"A simple hand-drawn Santa Claus on plain white paper, pen/pencil/crayon style, a single figure, no text.",
-        f"Body: {p['body_shape']}, filling about {n('figure_height')}% of the page height and {n('figure_width')}% of its width; coat {p['coat_color']}.",
-        f"Hat: {p['hat_shape'].replace('_', ' ')}, {p['hat_color']}, size {n('hat_size')}/100 relative to the head" + (", with a pompom." if p["hat_pompom"] else ", no pompom."),
-        f"Face: {p['face_color']}, size {n('face_size')}/100 of the figure, centered at height {n('face_height_pos')}/100 from the bottom of the figure.",
-        f"Eyes: {p['eye_style']}, spacing {n('eye_spacing')}/100. Nose: {p['nose_shape']}, {p['nose_color']}, size {n('nose_size')}/100. Mouth: {p['mouth_style']}.",
-        f"Beard: {p['beard_shape'].replace('_', ' ')}, {p['beard_color']}, length {n('beard_length')}/100.",
-        f"About {max(1, n('color_count') // 10)} distinct colors in total.",
-        " ".join(s for s in [yn("has_belt", "Belt visible."), yn("has_boots", "Boots visible."), yn("has_sack", "Sack of gifts visible."),
-                             yn("has_background", "Simple background drawn.") or "No background."] if s),
-        "Depict exactly these averaged traits, not an idealized Santa.",
-    ]
-    return " ".join(parts)
+    """Deterministisk bildprompt ur profilen. Tal blir ord (bildmodeller ignorerar 'x/100'); stil kommer från stilfälten."""
+    c = lambda k: _COL.get(p[k], p[k])
+    sz = lambda k: _lvl(p[k], ["tiny", "small", "medium-sized", "large", "huge"])
+    ln = lambda: _lvl(p["beard_length"], ["very short", "short", "medium-length", "long", "very long, reaching the belt"])
+    hat = "no hat" if p["hat_shape"] == "none" else \
+        f"a {sz('hat_size')} {c('hat_color')} {p['hat_shape'].replace('_', ' ')} hat" + (" with a pompom" if p["hat_pompom"] else " without a pompom")
+    eyes = "no eyes" if p["eye_style"] == "none" else \
+        f"eyes drawn as {p['eye_style']}, set {_lvl(p['eye_spacing'], ['very close', 'close', 'normally', 'wide', 'very wide'])} apart"
+    nose = "no nose" if p["nose_shape"] == "none" else f"a {sz('nose_size')} {p['nose_shape']} {c('nose_color')} nose"
+    mouth = {"hidden": "mouth hidden by the beard", "none": "no mouth"}.get(p["mouth_style"], f"a {p['mouth_style']} mouth")
+    beard = "no beard" if p["beard_shape"] == "none" else f"a {ln()} {c('beard_color')} {p['beard_shape'].replace('_', ' ')} beard"
+    extras = [t for k, t in [("has_belt", "a belt"), ("has_boots", "boots"), ("has_sack", "a sack of gifts")] if p[k]]
+    return " ".join([
+        f"A single Santa Claus drawn as {_STYLE[p['art_style']]}, with {_LINE[p['line_style']]}, {_FILL[p['fill_style']]}; "
+        f"{_lvl(p['detail_level'], ['extremely minimal', 'minimal', 'moderately detailed', 'detailed', 'highly detailed'])} overall.",
+        f"The {p['body_shape']}-bodied figure fills about {round(p['figure_height'])}% of the image height and {round(p['figure_width'])}% of its width, "
+        f"with a {c('coat_color')} coat, {_POSE[p['pose']]}.",
+        f"Head: {hat}; the face is {c('face_color')}, {sz('face_size')} relative to the body and placed {_lvl(p['face_height_pos'], ['very low', 'low', 'mid-height', 'high', 'very high'])} on the figure; "
+        f"{eyes}; {nose}; {mouth}; {beard}.",
+        f"Palette limited to about {max(1, round(p['color_count'] / 10))} colors." + (f" Also drawn: {', '.join(extras)}." if extras else " No belt, boots or sack."),
+        ("Background: a simple drawn background or ground on white paper, no vignette, no glow, no border, no text." if p["has_background"] else
+         "Background: completely flat plain white paper filling the whole image, no vignette, no glow, no shadow, no border, no frame, no text, no scenery."),
+        "Follow these averaged traits faithfully, including the imperfections of the style; do not idealize or polish the drawing.",
+    ])
