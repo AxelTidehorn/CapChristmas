@@ -21,8 +21,8 @@ PIXAVG = DATA / "average_pixel.png"
 RESULT = DATA / "result.json"
 DRAFT = DATA / "draft.json"
 MAX_BYTES = 20 * 1024 * 1024
-ORIG, NAMES, META = DATA / "originals", DATA / "names", DATA / "meta.json"
-for d in (DRAW, ORIG, NAMES):
+ORIG, CARDS, META = DATA / "originals", DATA / "cards", DATA / "meta.json"
+for d in (DRAW, ORIG, CARDS):
     d.mkdir(parents=True, exist_ok=True)
 
 app = FastAPI()
@@ -54,11 +54,11 @@ def new_id() -> str:
 
 
 def apply_registration(id: str, corners=None) -> dict:
-    """Läser originalfotot, rättar perspektivet och skriver teckning + namnlapp. Namnlappen går aldrig till analysen."""
+    """Läser originalfotot, rättar perspektivet och skriver teckning (till analysen) + hela kortet (visas bara vid avslöjandet)."""
     bgr = cv2.imread(str(ORIG / f"{id}.jpg"))
     r = register(bgr, corners)
     cv2.imwrite(str(DRAW / f"{id}.jpg"), r["draw"], [cv2.IMWRITE_JPEG_QUALITY, 92])
-    cv2.imwrite(str(NAMES / f"{id}.jpg"), r["name"], [cv2.IMWRITE_JPEG_QUALITY, 92])
+    cv2.imwrite(str(CARDS / f"{id}.jpg"), r["card"], [cv2.IMWRITE_JPEG_QUALITY, 88])
     return {"status": "review" if r["needs_review"] else "ok", "warnings": r["warnings"]}
 
 
@@ -87,14 +87,14 @@ async def upload(files: list[UploadFile] = File(...), raw: bool = Form(False)):
             if raw:
                 im.thumbnail((1536, 1536))
                 im.save(DRAW / f"{id}.jpg", quality=90)
-                m[id] = {"name": "", "status": "ok", "warnings": [], "has_name": False}
+                m[id] = {"status": "ok", "warnings": []}
             else:
                 im.thumbnail((3200, 3200))
                 im.save(ORIG / f"{id}.jpg", quality=92)
                 try:
-                    m[id] = {"name": "", "has_name": True, **apply_registration(id)}
+                    m[id] = apply_registration(id)
                 except RegistrationError as e:
-                    m[id] = {"name": "", "status": "failed", "warnings": [str(e)], "has_name": False}
+                    m[id] = {"status": "failed", "warnings": [str(e)]}
             saved.append(id)
         except Exception as e:
             rejected.append({"file": f.filename, "error": str(e)})
@@ -115,14 +115,6 @@ def entry(id: str) -> dict:
     return m
 
 
-@app.post("/api/entries/{id}/name")
-def set_name(id: str, body: dict):
-    m = entry(id)
-    m[id]["name"] = str(body.get("name", "")).strip()[:60]
-    save_meta(m)
-    return m[id]
-
-
 @app.post("/api/entries/{id}/corners")
 def set_corners(id: str, body: dict):
     """body.points: fyra markörcentrum i originalbildens pixlar (övre vä, övre hö, nedre hö, nedre vä)."""
@@ -130,7 +122,7 @@ def set_corners(id: str, body: dict):
     pts = body.get("points")
     if not (isinstance(pts, list) and len(pts) == 4 and all(len(p) == 2 for p in pts)):
         raise HTTPException(422, "fyra punkter krävs")
-    m[id].update(apply_registration(id, [[float(x), float(y)] for x, y in pts]), has_name=True)
+    m[id].update(apply_registration(id, [[float(x), float(y)] for x, y in pts]))
     save_meta(m)
     return m[id]
 
@@ -138,20 +130,28 @@ def set_corners(id: str, body: dict):
 @app.delete("/api/entries/{id}")
 def delete_entry(id: str):
     m = entry(id)
-    for p in (DRAW / f"{id}.jpg", ORIG / f"{id}.jpg", NAMES / f"{id}.jpg"):
+    for p in (DRAW / f"{id}.jpg", ORIG / f"{id}.jpg", CARDS / f"{id}.jpg"):
         p.unlink(missing_ok=True)
     del m[id]
     save_meta(m)
     return {"ok": True}
 
 
-@app.get("/api/entries/{id}/{kind}")
-def entry_image(id: str, kind: str):
+@app.get("/api/entries/{id}/original")
+def entry_original(id: str):
     entry(id)
-    p = {"original": ORIG, "name": NAMES}.get(kind)
-    if p is None or not (p / f"{id}.jpg").exists():
+    if not (ORIG / f"{id}.jpg").exists():
         raise HTTPException(404)
-    return FileResponse(p / f"{id}.jpg")
+    return FileResponse(ORIG / f"{id}.jpg")
+
+
+@app.get("/api/cards/{id}")
+def card(id: str):
+    """Hela kortet med handskrivet namn. Utlämnas bara för vinnaren och först när visningen nått avslöjandet."""
+    v = view(pres, locked_result())
+    if id not in {x["id"] for x in v.get("winners", [])} or not (CARDS / f"{id}.jpg").exists():
+        raise HTTPException(404)
+    return FileResponse(CARDS / f"{id}.jpg")
 
 
 @app.get("/api/drawings")
@@ -256,20 +256,9 @@ def locked_result():
     return json.loads(RESULT.read_text()) if RESULT.exists() else None
 
 
-def with_names(v: dict) -> dict:
-    """Namn lämnar servern först när visningen nått avslöjandet (view() har redan grindat vinnare/topp5/galleri)."""
-    ids = {x["id"] for k in ("winners", "top5", "ranking") for x in v.get(k, [])}
-    if "deviant" in v:
-        ids.add(v["deviant"]["id"])
-    if ids:
-        m = meta()
-        v["names"] = {i: m[i]["name"] for i in ids if m.get(i, {}).get("name")}
-    return v
-
-
 @app.get("/api/show")
 def show_state():
-    return with_names(view(pres, locked_result()))
+    return view(pres, locked_result())
 
 
 @app.post("/api/show/{action}")
@@ -281,7 +270,7 @@ def show_action(action: str):
         pres.act(action, len(r["ranking"]))
     except ValueError:
         raise HTTPException(404, "Okänd åtgärd")
-    return with_names(view(pres, r))
+    return view(pres, r)
 
 
 @app.get("/show")
@@ -305,7 +294,7 @@ def average_pixel():
 
 @app.delete("/api/session")
 def reset():
-    for p in [*DRAW.glob("*.jpg"), *ORIG.glob("*.jpg"), *NAMES.glob("*.jpg"), META, *(DATA / "thumbs").glob("*.jpg"), *DATA.glob("average_ai_attempt*.png"), AVG, PIXAVG, RESULT, DRAFT, *(DATA / "analysis_cache").glob("*.json")]:
+    for p in [*DRAW.glob("*.jpg"), *ORIG.glob("*.jpg"), *CARDS.glob("*.jpg"), META, *(DATA / "thumbs").glob("*.jpg"), *DATA.glob("average_ai_attempt*.png"), AVG, PIXAVG, RESULT, DRAFT, *(DATA / "analysis_cache").glob("*.json")]:
         p.unlink(missing_ok=True)
     pres.reset()
     status.update(state="idle", step="", done=0, total=0, error=None)

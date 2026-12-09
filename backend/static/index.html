@@ -15,7 +15,7 @@
 
 <div class="sec" id="up">
  <b>1. Teckningar</b> <span id="count">0 st</span><br><br>
- <a href="/print" target="_blank" style="color:#8ab4f8">Öppna utskriftsmall (A4, två kort per ark – klipp på mitten)</a> – skriv ut, låt gästerna rita inuti ramen och skriva namn i rutan, fota av (alla fyra cirklar i hörnen måste synas).<br><br>
+ <a href="/print" target="_blank" style="color:#8ab4f8">Öppna utskriftsmall (A4, två kort per ark – klipp på mitten)</a> – skriv ut, låt gästerna rita inuti ramen och skriva namn i rutan, fota av hela kortet. Bara ritytan analyseras; hela kortet med namnet visas först för vinnaren (alla fyra cirklar i hörnen måste synas).<br><br>
  <input type="file" id="files" accept="image/*" multiple>
  <label><input type="checkbox" id="raw"> färdiga teckningar (testläge, ingen mall)</label>
  <button id="send">Ladda upp</button> <button id="wipe" style="background:#555">Radera allt</button>
@@ -63,11 +63,9 @@ const E=['övre vänstra (den med flest ringar)','övre högra','nedre högra','
 async function entries(){
  const l=await j('/api/entries');$('count').textContent=l.length+' st';
  $('ent').innerHTML=l.map(e=>`<tr><td>${e.id}</td><td>${e.status==='failed'?'':`<img src="/api/drawings/${e.id}?${e.warnings.length}">`}</td>
-  <td>${e.has_name?`<img src="/api/entries/${e.id}/name" style="height:40px"><br><input data-n="${e.id}" value="${esc(e.name)}" placeholder="namn">`:''}</td>
   <td class="${e.status==='ok'?'':'err'}">${e.status==='ok'?'✓':esc(e.warnings.join('; '))}</td>
   <td>${e.status!=='ok'?`<button data-c="${e.id}">Peka hörn</button> `:''}<button data-d="${e.id}" style="background:#555">Ta bort</button></td></tr>`).join('');
 }
-$('ent').onchange=e=>e.target.dataset.n&&j('/api/entries/'+e.target.dataset.n+'/name',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:e.target.value})});
 $('ent').onclick=async e=>{
  const d=e.target.dataset;if(d.d){await j('/api/entries/'+d.d,{method:'DELETE'});entries()}
  if(d.c){let pts=[];const im=$('pickimg');im.src='/api/entries/'+d.c+'/original';$('pick').classList.remove('hide');

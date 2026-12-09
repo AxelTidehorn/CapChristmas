@@ -87,8 +87,7 @@ function frame(){
  if(standby){kind=null;return}
  const e=el(), d=S.duration, p=d?Math.min(1,e/d):1, N=S.n;
  $('ph').textContent=S.phase.toUpperCase()+(S.running||S.duration==null?'':' — PAUSED');
- const nm=x=>((S.names||{})[x.id]||x.id.toUpperCase()).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
-const ref=w=>`<div class="frame" style="width:${w}"><img src="/api/average_ai.png"><div class="cap">GENOMSNITTSTOMTEN</div></div>`, REF=ref("min(60vh,26vw)");
+ const ref=w=>`<div class="frame" style="width:${w}"><img src="/api/average_ai.png"><div class="cap">GENOMSNITTSTOMTEN</div></div>`, REF=ref("min(60vh,26vw)");
  if(S.phase==='composite'){
   // Kontaktark: riktiga teckningar dyker upp i ett rutnät, flyger sedan in mot mitten och ersätts av den AI-genererade Genomsnittstomten.
   layout('comp',`<div id="area"><div class="scanx" id="sx"></div><div class="ctr" id="ctr"><img src="/api/average_ai.png"></div><div class="cap" id="cap" style="bottom:-6vh"></div></div>`);
@@ -131,11 +130,11 @@ const ref=w=>`<div class="frame" style="width:${w}"><img src="/api/average_ai.pn
  if(S.phase==='reveal'){
   const w=S.winners;
   layout('rev',`<div class="frame"><img src="/api/average_ai.png"><div class="cap">GENOMSNITTSTOMTEN</div></div>
-   <div><div class="big ok">★ MATCH FOUND ★</div><div class="sub">MEST GENOMSNITTLIG${w.length>1?' (DELAD FÖRSTAPLATS)':''}</div><div class="sub">${w.map(nm).join(' + ')} — DISTANS ${w[0].distance.toFixed(3)}</div></div>
-   <div class="frame win">${w.map((x,i)=>`<img src="${D(x.id)}" ${w.length>1?`style="width:${100/w.length}%;left:${i*100/w.length}%"`:''}>`).join('')}<div class="flag yes">MATCH</div></div>`);
+   <div><div class="big ok">★ MATCH FOUND ★</div><div class="sub">MEST GENOMSNITTLIG${w.length>1?' (DELAD FÖRSTAPLATS)':''}</div><div class="sub">${w.map(x=>x.id.toUpperCase()).join(' + ')} — DISTANS ${w[0].distance.toFixed(3)}</div></div>
+   <div class="frame win">${w.map((x,i)=>`<img src="/api/cards/${x.id}" onerror="this.onerror=null;this.src='${D(x.id)}'" ${w.length>1?`style="width:${100/w.length}%;left:${i*100/w.length}%"`:''}>`).join('')}<div class="flag yes">MATCH</div></div>`);
   $('l').textContent='MATCH CONFIRMED';
  }
- const card=(x,big)=>`<div class="it" style="width:${big?'24vw':'11.5vw'};text-align:center">${img(T(x.id))}<br>#${x.rank}${x.tied?' (delad)':''} ${nm(x)}<br>${x.distance.toFixed(3)}</div>`;
+ const card=(x,big)=>`<div class="it" style="width:${big?'24vw':'11.5vw'};text-align:center">${img(T(x.id))}<br>#${x.rank}${x.tied?' (delad)':''} ${x.id.toUpperCase()}<br>${x.distance.toFixed(3)}</div>`;
  if(S.phase==='top5'){
   layout('t5',REF+`<div><div class="sub" style="margin:0 0 2vh">TOPP 5 — LÄGST DISTANS</div><div style="display:flex;gap:1vw">${S.top5.map(x=>card(x)).join('')}</div></div>`);
   $('l').textContent='TOP 5';
@@ -147,7 +146,7 @@ const ref=w=>`<div class="frame" style="width:${w}"><img src="/api/average_ai.pn
  if(S.phase==='gallery'){
   const r=S.ranking, cols=Math.ceil(Math.sqrt(r.length*1.9));
   layout('ga',`<div style="display:flex;gap:2vw;align-items:center;width:94vw">${ref('min(32vh,18vw)')}
-   <div class="it" style="flex:1;display:grid;grid-template-columns:repeat(${cols},1fr);gap:.6vw;font-size:${Math.max(1,2.2-cols*.12)}vh">${r.map(x=>`<div style="text-align:center">${img(T(x.id))}#${x.rank}${(S.names||{})[x.id]?' '+nm(x):''}</div>`).join('')}</div></div>`);
+   <div class="it" style="flex:1;display:grid;grid-template-columns:repeat(${cols},1fr);gap:.6vw;font-size:${Math.max(1,2.2-cols*.12)}vh">${r.map(x=>`<div style="text-align:center">${img(T(x.id))}#${x.rank}</div>`).join('')}</div></div>`);
   $('l').textContent='RANKING — '+r.length+' BIDRAG';
  }
 }

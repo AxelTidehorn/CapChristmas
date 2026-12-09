@@ -4,7 +4,7 @@ import itertools
 import cv2
 import numpy as np
 
-from .template import CARD, CENTERS, DRAW, NAME, R, SCALE
+from .template import CARD, CENTERS, DRAW, R, SCALE
 
 MAX_DEV_MM = 0.8   # shortcut: tolerans för cirkelradie efter rättning, ej kalibrerad mot riktiga foton
 W, H = int(CARD[0] * SCALE), int(CARD[1] * SCALE)
@@ -76,7 +76,7 @@ def _find_markers(bgr):
 
 def register(bgr, corners=None) -> dict:
     """corners: fyra klickade cirkelcentrum (px i bgr), samma ordning som mallen (övre vä = ankaret, medurs).
-    Returnerar draw, name (BGR), warnings, needs_review."""
+    Returnerar draw (bara ritytan, det enda som analyseras), card (hela kortet inkl. handskrivet namn, bara för avslöjandet), warnings, needs_review."""
     warnings = []
     if corners is not None:
         Hm = cv2.getPerspectiveTransform(np.float32(corners), DST)
@@ -87,14 +87,14 @@ def register(bgr, corners=None) -> dict:
         Hm, dev = best
         if dev > MAX_DEV_MM:
             warnings.append(f"cirklarna ser inte ut som förväntat ({dev:.1f} mm avvikelse)")
-    # ligger rityta och namnruta fullt inne i fotot?
+    # ligger hela kortet inne i fotot?
     h, w = bgr.shape[:2]
     pts = []
-    for x, y, bw, bh in (DRAW, NAME):
+    for x, y, bw, bh in (DRAW, (0, 0, *CARD)):
         pts += [(x, y), (x + bw, y), (x + bw, y + bh), (x, y + bh)]
     back = cv2.perspectiveTransform(np.float32(pts).reshape(-1, 1, 2) * SCALE, np.linalg.inv(Hm)).reshape(-1, 2)
     if (back < 0).any() or (back[:, 0] >= w).any() or (back[:, 1] >= h).any():
-        warnings.append("delar av ramen ligger utanför fotot")
+        warnings.append("delar av kortet ligger utanför fotot")
     sheet = cv2.warpPerspective(bgr, Hm, (W, H), flags=cv2.INTER_AREA if min(h, w) > W else cv2.INTER_LINEAR,
                                 borderMode=cv2.BORDER_REPLICATE)
-    return {"draw": _crop(sheet, DRAW), "name": _crop(sheet, NAME), "warnings": warnings, "needs_review": bool(warnings)}
+    return {"draw": _crop(sheet, DRAW), "card": sheet, "warnings": warnings, "needs_review": bool(warnings)}
