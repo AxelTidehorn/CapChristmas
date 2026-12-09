@@ -69,4 +69,4 @@ def test_missing_circle_fails_and_manual_corners_fix_it():
 
 def test_svg_has_circles_and_name_box():
     s = sheet_svg()
-    assert s.startswith("<svg") and "<text" not in s and s.count("<circle") >= 4 * 3
+    assert s.startswith("<svg") and s.count("<text") == 1 and s.count("<circle") >= 4 * 3

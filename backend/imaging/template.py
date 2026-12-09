@@ -60,6 +60,7 @@ def _card_body() -> str:
 {dots}
 <rect x="{ix}" y="{iy}" width="{iw}" height="{ih}" rx="3" fill="none" stroke="#000" stroke-width=".35"/>
 {flakes}{mid}
+<text x="{nx}" y="{ny - 1.6}" font-size="3.2" font-style="italic" fill="#000">Namn:</text>
 <rect x="{nx}" y="{ny}" width="{nw}" height="{nh}" rx="3" fill="none" stroke="#000" stroke-width=".4"/>
 <rect x="{nx - 1}" y="{ny - 1}" width="{nw + 2}" height="{nh + 2}" rx="4" fill="none" stroke="#000" stroke-width=".15"/>'''
 
