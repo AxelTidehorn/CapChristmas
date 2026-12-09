@@ -6,3 +6,4 @@ openai
 httpx
 pytest
 numpy
+opencv-python-headless

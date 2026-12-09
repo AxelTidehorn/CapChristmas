@@ -175,7 +175,7 @@ def test_api_flow_draft_regenerate_lock(tmp_path, monkeypatch):
         buf = io.BytesIO(); Image.new("RGB", (40, 40), (n * 80,) * 3).save(buf, "PNG")
         files.append(("files", (f"a{n}.png", buf.getvalue(), "image/png")))
     files.append(("files", ("bad.png", b"nope", "image/png")))
-    r = t.post("/api/drawings", files=files).json()
+    r = t.post("/api/drawings", files=files, data={"raw": "true"}).json()
     assert len(r["saved"]) == 3 and r["rejected"][0]["file"] == "bad.png"
     assert t.post("/api/analyze").status_code == 200; wait()
     assert t.get("/api/result").status_code == 404  # ingen ranking före låsning

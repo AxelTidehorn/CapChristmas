@@ -8,7 +8,7 @@ Schemat har fält som mäter storlek och position (`figure_height/width`, `face_
 ## Rekommenderad ordning (minst först)
 1. **Verifiera först utan det** (se `VERIFICATION.md`): kör 10–15 riktiga teckningar fotograferade rakt uppifrån. Mät repeterbarheten. Om analysen redan är instabil hjälper inte bättre förbehandling.
 2. **Ljusnormalisering** (liten): dela gråbilden med en kraftigt blurrad kopia (bakgrundsuppskattning), vitbalansera mot pappret, beskär inte. Pillow + NumPy, ca 30 rader, ingen ny beroende (NumPy finns). Gör det valbart och behåll originalet.
-3. **ArUco + homografi** (medel): `cv2.aruco.ArucoDetector` (ingår i `opencv-python-headless` ≥ 4.7), fyra markörer i en utskrivbar A4-mall, `cv2.getPerspectiveTransform` till fast kanvas (t.ex. 1024×1280). Kräver en `/print`-sida med mallen och markörkoordinater i kod. Ett nytt beroende: OpenCV.
+3. **ArUco + homografi** (GJORT, se README; kvar: prova med riktig utskrift och mobilfoton) (medel): `cv2.aruco.ArucoDetector` (ingår i `opencv-python-headless` ≥ 4.7), fyra markörer i en utskrivbar A4-mall, `cv2.getPerspectiveTransform` till fast kanvas (t.ex. 1024×1280). Kräver en `/print`-sida med mallen och markörkoordinater i kod. Ett nytt beroende: OpenCV.
 4. **Manuell fyrhörnskorrigering** (störst): UI för att dra hörn när markörer saknas. Bygg först när steg 3 visat hur ofta det behövs.
 
 ## Var det kopplas in utan ombyggnad

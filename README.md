@@ -40,5 +40,6 @@ Test: `cd backend && python -m pytest` (mockar, ingen nyckel). Riktiga API-teste
 
 ## Begränsningar
 - Egenskaperna är modellbedömningar; analysen cachas men en ny bild/modell kan ge andra värden.
-- Ingen ArUco-mall/perspektivrättning (specen i `docs/`): foton skickas som de är. Bra ljus och rakt uppifrån rekommenderas.
+- **Mall och registrering:** `/print` ger en julig A4-ram med fyra ArUco-markörer (DICT_4X4_50, id 0–3) och en namnruta. Fotot rättas med homografi (`backend/imaging/`), rityta och namnlapp klipps ut; ≥3 synliga markörer krävs, annars pekar admin ut de fyra hörnen manuellt. Namnlappen når aldrig AI-analysen och namnen skickas till showen först från avslöjandet. Namn skrivs in i admin (ingen OCR). Kryssrutan "testläge" laddar färdiga teckningar utan mall.
+- Verifierat endast med syntetiska, perspektivförvrängda ark (rotation 0/90/180°, lutning) och en webbläsartest av admin. Inte provat med riktig utskrift/mobilfoto; `MAX_ERR_MM` är ej kalibrerad. Ljusnormalisering saknas.
 - Rankingen skickas till webbläsaren först när "Avslöja" klickas, men servern låser inte ut den (ingen separat projektorvy än).
