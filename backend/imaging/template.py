@@ -3,8 +3,8 @@ import cv2
 
 SCALE = 7  # px per mm i den rättade bilden
 CARD = (148.5, 210)  # ett kort = halv A4 stående; två kort per A4 liggande
-MARKER = 15
-MARKERS = {0: (6, 6), 1: (127.5, 6), 2: (127.5, 189), 3: (6, 189)}  # id -> övre vänstra hörn
+MARKER = 10
+MARKERS = {0: (7.5, 7.5), 1: (131, 7.5), 2: (131, 192.5), 3: (7.5, 192.5)}  # id -> övre vänstra hörn
 FRAME = (10, 26, 128.5, 140)     # yttre ram
 DRAW = (18, 34, 112.5, 124)      # ritytan, innanför ramens inre linje
 NAME = (28, 174, 92, 18)         # namnruta under ramen
@@ -59,6 +59,7 @@ def _card_body() -> str:
                 dots.append(f'<circle cx="{x:.2f}" cy="{y:.2f}" r=".6"/>')
     dots = f'<g fill="#000">{"".join(dots)}</g>'
     return f'''<g fill="#000">{"".join(_marker_rects(i, *xy) for i, xy in MARKERS.items())}</g>
+<g fill="none" stroke="#000">{"".join(f'<rect x="{x - 2.5}" y="{y - 2.5}" width="{MARKER + 5}" height="{MARKER + 5}" rx="4" stroke-width=".35"/><rect x="{x - 3.5}" y="{y - 3.5}" width="{MARKER + 7}" height="{MARKER + 7}" rx="5" stroke-width=".15"/>' for x, y in MARKERS.values())}</g>
 {_rule(cx, 10.5, 46)}
 <text x="{cx}" y="17.5" text-anchor="middle" font-size="4.6" font-style="italic" letter-spacing=".4" fill="#000">rita din tomte inuti ramen</text>
 {_rule(cx, 21.5, 46)}
