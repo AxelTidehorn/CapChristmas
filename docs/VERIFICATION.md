@@ -17,17 +17,12 @@ Verifierar vår logik, inte OpenAI-modellernas beteende:
 - Rökkörning, 5 bilder (4 clipart/stockbilder + 1 färgpennsteckning; inte riktiga deltagare): hela kedjan draft → lås → ranking fungerar. 6 analysanrop (10 942 in / 1 323 ut tokens) + 1 bildgenerering (175 in / 1 449 ut), ca 33 s. QC-avvikelse 0.117 (under 0.25).
 - Iakttagelse: den genererade bilden fick mörk bakgrund med sken trots "plain white paper" och blev mer polerad än en handteckning. Analysen flaggade då `has_background`. Prompten behöver skärpas innan vi litar på referensen.
 
+- Fullkörning, 15 AI-genererade testbilder (`Tomtebilder_15_AI-genererade.zip`, inte riktiga handteckningar), två körningar:
+  - Fungerar hela vägen. 16 analysanrop (26 313 in / 3 188 ut tokens) + 1 bildgenerering (172 in / 1 449 ut), ca 35 s per körning. Inga delade placeringar. QC OK båda gånger (0.116 och 0.129).
+  - **Vinnaren byter mellan körningarna** eftersom bildgenereringen inte är deterministisk: körning 1 vann `09_dancing_cartoon_santa`, körning 2 `02_classic_santa_sack`. Tre av fem i topp-5 återkom (02, 09, 12). Toppen ligger tätt (0.110–0.168 respektive 0.115–0.145), så en ny Genomsnittstomte kan byta vinnare.
+  - Botten är konsekvent och rimlig: `03_simple_childlike_santa`, `07_holding_blank_sign`, `15_lantern`, `04_round_santa_gift` (barnslig stil eller rekvisita som avviker från standardtomten).
+  - Den genererade bilden fick mörk bakgrund med sken även här (nu 3 av 3 körningar), trots "plain white paper".
+
 ## Fortfarande ej verifierat
-- Fullkörning på 10–15 **riktiga** deltagarteckningar (`test_live_4`), kostnad i USD (priser saknas), tröskel och vikter (0.25 och viktningen är gissningar).
-- `figure_height` föll från 76 (profil) till 9 (bild) i det syntetiska test 2, men låg rimligt i rökkörningen (60 → 95). Spridningen mellan profil och bild är större än jag vill för storleksfälten.
-
-## Så kör du verifieringen
-```bash
-export OPENAI_API_KEY=sk-...
-export LIVE_DRAWINGS_DIR=/sökväg/till/10-15/riktiga/teckningar
-export OPENAI_PRICE_VISION_IN=.. OPENAI_PRICE_VISION_OUT=.. OPENAI_PRICE_IMAGE_IN=.. OPENAI_PRICE_IMAGE_OUT=..   # USD per miljon tokens
-cd backend && python -m pytest tests/test_live.py -s
-```
-Testerna: (1) ett analysanrop, (2) en generering + analys av den genererade bilden + kvalitetskontroll, (3) samma bild analyserad två gånger (repeterbarhet), (4) fullkörning på riktiga teckningar med låsning och rankingkontroll. Rapport: `data/live_report.json` med faktiska tokens, uppskattad kostnad (kräver priserna ovan, annars bara tokens), avvikelse mot profilen, spridning i distans och antal delade placeringar. Klistra in resultatet här så kalibrerar vi tröskel och vikter.
-
-Testbilden i (1)–(3) är en syntetisk streckteckning som bara testar API-flödet. Den ersätter inte test (4) på riktiga teckningar.
+- Riktiga deltagarteckningar (handritade, fotograferade), kostnad i USD (priser saknas), tröskel och vikter (0.25 och viktningen är gissningar).
+- Om ett genomsnitt över flera genererade referensbilder stabiliserar vinnaren (föreslaget, ej byggt).
