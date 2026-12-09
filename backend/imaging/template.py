@@ -25,6 +25,14 @@ def _flake(x, y, r):
             f'<g transform="rotate(60)">{arm}</g><g transform="rotate(120)">{arm}</g><circle r="{r * .16}" fill="#000"/></g>')
 
 
+def _holly(x, y, d):
+    """Kristtorn: två blad kring riktningen d (grader, inåt) och tre bär."""
+    leaf = '<path d="M0 0C1.2 -1.9 3 -1.9 3.8 0C3 1.9 1.2 1.9 0 0ZM.4 0H3.3" fill="none"/>'
+    return (f'<g transform="translate({x} {y})" stroke="#000" stroke-width=".35" stroke-linejoin="round">'
+            f'<g transform="scale(1.25)"><g transform="rotate({d - 38})">{leaf}</g><g transform="rotate({d + 38})">{leaf}</g>'
+            '<circle cx="-.5" cy="-.3" r=".7" fill="#000"/><circle cx=".5" cy="-.4" r=".7" fill="#000"/><circle cx="0" cy=".5" r=".7" fill="#000"/></g></g>')
+
+
 def _rule(cx, y, half):
     """Dubbel linje med romb i mitten."""
     return (f'<path d="M{cx - half} {y - .5}H{cx - 3}M{cx - half} {y + .5}H{cx - 3}M{cx + 3} {y - .5}H{cx + half}M{cx + 3} {y + .5}H{cx + half}" stroke="#000" stroke-width=".25"/>'
@@ -36,21 +44,20 @@ def _card_body() -> str:
     nx, ny, nw, nh = NAME
     cx = CARD[0] / 2
     ix, iy, iw, ih = fx + 7, fy + 7, fw - 14, fh - 14
-    flakes = "".join(_flake(x, y, 2.6) for x, y in [(fx + 3.5, fy + 3.5), (fx + fw - 3.5, fy + 3.5), (fx + 3.5, fy + fh - 3.5), (fx + fw - 3.5, fy + fh - 3.5)])
-    mid = "".join(_flake(x, y, 1.6) for x, y in [(cx, fy + 3.5), (cx, fy + fh - 3.5), (fx + 3.5, fy + fh / 2), (fx + fw - 3.5, fy + fh / 2)])
+    flakes = "".join(_holly(x, y, d) for x, y, d in [(fx + 3.5, fy + 3.5, 45), (fx + fw - 3.5, fy + 3.5, 135), (fx + fw - 3.5, fy + fh - 3.5, 225), (fx + 3.5, fy + fh - 3.5, 315)])
+    mid = "".join(_flake(x, y, 1.5) for x, y in [(cx, fy + 3.5), (cx, fy + fh - 3.5), (fx + 3.5, fy + fh / 2), (fx + fw - 3.5, fy + fh / 2)])
     return f'''<g fill="#000">{"".join(_marker_rects(i, *xy) for i, xy in MARKERS.items())}</g>
 {_rule(cx, 10.5, 46)}
 <text x="{cx}" y="17.5" text-anchor="middle" font-size="4.6" font-style="italic" letter-spacing=".4" fill="#000">rita din tomte inuti ramen</text>
 {_rule(cx, 21.5, 46)}
-<rect x="{fx}" y="{fy}" width="{fw}" height="{fh}" rx="1.5" fill="none" stroke="#000" stroke-width="1.1"/>
-<rect x="{fx + 1.8}" y="{fy + 1.8}" width="{fw - 3.6}" height="{fh - 3.6}" fill="none" stroke="#000" stroke-width=".25"/>
-<rect x="{fx + 3.5}" y="{fy + 3.5}" width="{fw - 7}" height="{fh - 7}" fill="none" stroke="#000" stroke-width="2.2" stroke-dasharray="0.01 2.4" stroke-linecap="round"/>
-<rect x="{ix - .6}" y="{iy - .6}" width="{iw + 1.2}" height="{ih + 1.2}" fill="none" stroke="#000" stroke-width=".25"/>
-<rect x="{ix}" y="{iy}" width="{iw}" height="{ih}" fill="none" stroke="#000" stroke-width=".5"/>
+<rect x="{fx}" y="{fy}" width="{fw}" height="{fh}" rx="9" fill="none" stroke="#000" stroke-width=".6"/>
+<rect x="{fx + 1.6}" y="{fy + 1.6}" width="{fw - 3.2}" height="{fh - 3.2}" rx="7.5" fill="none" stroke="#000" stroke-width=".2"/>
+<rect x="{fx + 3.5}" y="{fy + 3.5}" width="{fw - 7}" height="{fh - 7}" rx="5.5" fill="none" stroke="#000" stroke-width="1.2" stroke-dasharray="0.01 3.9" stroke-linecap="round"/>
+<rect x="{ix}" y="{iy}" width="{iw}" height="{ih}" rx="3" fill="none" stroke="#000" stroke-width=".35"/>
 {flakes}{mid}
 <text x="{nx}" y="{ny - 1.6}" font-size="3.2" font-style="italic" fill="#000">Namn:</text>
-<rect x="{nx}" y="{ny}" width="{nw}" height="{nh}" fill="none" stroke="#000" stroke-width=".7"/>
-<rect x="{nx - 1}" y="{ny - 1}" width="{nw + 2}" height="{nh + 2}" fill="none" stroke="#000" stroke-width=".2"/>
+<rect x="{nx}" y="{ny}" width="{nw}" height="{nh}" rx="3" fill="none" stroke="#000" stroke-width=".4"/>
+<rect x="{nx - 1}" y="{ny - 1}" width="{nw + 2}" height="{nh + 2}" rx="4" fill="none" stroke="#000" stroke-width=".15"/>
 <text x="{cx}" y="203" text-anchor="middle" font-size="2" fill="#000">håll alla fyra svarta hörn synliga när du fotar</text>'''
 
 
