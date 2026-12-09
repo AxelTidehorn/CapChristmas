@@ -197,7 +197,7 @@ def _result(n=8):
     return {"ranking": rk}
 
 
-def test_show_state_machine_and_no_early_leak():
+def test_show_state_machine_manual_after_reveal_and_no_early_leak():
     from presentation import Presentation, view, durations
     now = [0.0]; p = Presentation(clock=lambda: now[0]); res = _result(); n = 8
     assert view(p, None)["ready"] is False
@@ -209,8 +209,14 @@ def test_show_state_machine_and_no_early_leak():
     assert v["phase"] == "narrowing" and len(v["candidates"]) == 5 and "winners" not in v
     p.act("pause", n); now[0] += 100; v = view(p, res); assert v["phase"] == "narrowing" and not v["running"]  # pausad flyttas inte
     p.act("resume", n); now[0] += 5.1; v = view(p, res)
-    assert v["phase"] == "reveal" and [w["id"] for w in v["winners"]] == ["t000", "t001"] and "ranking" not in v
-    p.act("advance", n); assert "ranking" in view(p, res)
+    assert v["phase"] == "reveal" and [w["id"] for w in v["winners"]] == ["t000", "t001"] and "top5" not in v and "ranking" not in v
+    now[0] += 3600; assert view(p, res)["phase"] == "reveal"  # reveal flyttas aldrig automatiskt
+    p.act("advance", n); v = view(p, res); assert v["phase"] == "top5" and len(v["top5"]) == 5 and "deviant" not in v and "ranking" not in v
+    p.act("advance", n); v = view(p, res); assert v["phase"] == "deviant" and v["deviant"]["id"] == "t007" and "ranking" not in v
+    now[0] += 3600; assert view(p, res)["phase"] == "deviant"
+    p.act("advance", n); assert len(view(p, res)["ranking"]) == n
+    p.act("advance", n); assert view(p, res)["phase"] == "gallery"  # sista steget
+    p.act("back", n); assert view(p, res)["phase"] == "deviant"
     p.act("reset", n); assert view(p, res)["phase"] == "standby"
     p.act("replay", n); assert view(p, res)["phase"] == "composite"
 

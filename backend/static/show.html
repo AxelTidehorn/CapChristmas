@@ -30,7 +30,7 @@
 </style>
 
 <div id="wait">VÄNTAR PÅ LÅST RESULTAT …</div>
-<div id="standby"><div><h1>RITA EN GENOMSNITTSTOMTE.</h1><p>Du har fem minuter på dig. Din teckning kommer att analyseras. Bedömningskriterierna offentliggörs efter avslutad uppgift.</p></div></div>
+<div id="standby"><div><h1>MEDELTOMTEN</h1><p>God jul</p></div></div>
 <canvas id="snow"></canvas>
 <div id="crt"><i></i>
  <header><span>★ MEDELTOMTEN // FORENSIC IMAGE ANALYSIS // GOD JUL ★</span><span id="ph"></span></header>
@@ -61,7 +61,7 @@ function frame(){
  $('standby').style.display=standby?'grid':'none'; $('crt').style.display=standby?'none':'block';
  if(standby){kind=null;return}
  const e=el(), d=S.duration, p=d?Math.min(1,e/d):1, N=S.n;
- $('ph').textContent=S.phase.toUpperCase()+(S.running?'':' — PAUSED');
+ $('ph').textContent=S.phase.toUpperCase()+(S.running||S.duration==null?'':' — PAUSED');
  if(S.phase==='composite'){
   layout('comp',`<div class="frame"><canvas id="cv" width="${canvasPx}" height="${canvasPx}"></canvas>${img('/api/average_ai.png','fade').replace('<img','<img id="ai" style="opacity:0"')}<div class="scan"></div><div class="cap" id="cap"></div></div>`);
   const build=RM?1:Math.min(1,p/.7), k=Math.ceil(build*N), cv=$('cv'), g=cv.getContext('2d');
@@ -87,19 +87,28 @@ function frame(){
   const c=S.candidates, i=RM?0:Math.floor(e*1.2)%c.length, id=c[i]; if(cache.cur!==id){cache.cur=id;$('cur').src=D(id)}
   $('cap').textContent=`NARROWING  ${c.length} CANDIDATES  ${id.toUpperCase()}`;$('l').textContent='CANDIDATES REMAINING: '+c.length;
  }
- if(S.phase==='reveal'||(S.phase==='result'&&false)){
+ if(S.phase==='reveal'){
   const w=S.winners;
   layout('rev',`<div class="frame"><img src="/api/average_ai.png"><div class="cap">GENOMSNITTSTOMTEN</div></div>
    <div><div class="big">★ MATCH FOUND ★</div><div class="sub">MEST GENOMSNITTLIG${w.length>1?' (DELAD FÖRSTAPLATS)':''}</div><div class="sub">${w.map(x=>x.id.toUpperCase()).join(' + ')} — DISTANS ${w[0].distance.toFixed(3)}</div></div>
    <div class="frame win">${w.map((x,i)=>`<img src="${D(x.id)}" ${w.length>1?`style="width:${100/w.length}%;left:${i*100/w.length}%"`:''}>`).join('')}</div>`);
   $('l').textContent='MATCH CONFIRMED';
  }
- if(S.phase==='result'){
-  const r=S.ranking, top=r.slice(0,5), worst=r[r.length-1];
-  layout('res',`<div style="width:94vw"><div class="sub" style="margin:0 0 1vh">TOPP 5 — LÄGST DISTANS TILL GENOMSNITTSTOMTEN</div><div id="res">${top.map(x=>`<div class="it">${img(D(x.id))}<br>#${x.rank}${x.tied?' (delad)':''} ${x.id.toUpperCase()}<br>${x.distance.toFixed(3)}</div>`).join('')}</div>
-   <div style="display:flex;gap:3vw;align-items:center;margin-top:3vh"><div class="it" style="width:14vw;text-align:center">${img('/api/average_ai.png')}<br>GENOMSNITTSTOMTEN</div><div class="it" style="width:14vw;text-align:center">${img(D(worst.id))}<br>MEST AVVIKANDE<br>${worst.id.toUpperCase()} · ${worst.distance.toFixed(3)}</div>
-   <div class="sub" style="text-align:left;max-width:45vw;font-size:1.9vh">Metod: varje teckning analyserades av en bildmodell enligt ett fast schema. Den statistiska profilen blev en AI-genererad Genomsnittstomte, som analyserades på samma sätt. Rankingen är distansen mellan egenskaperna, uträknad av vanlig kod.</div></div></div>`);
-  $('l').textContent='RESULT';
+ const ref=w=>`<div class="frame" style="width:${w}"><img src="/api/average_ai.png"><div class="cap">GENOMSNITTSTOMTEN</div></div>`, REF=ref("min(60vh,26vw)");
+ const card=(x,big)=>`<div class="it" style="width:${big?'24vw':'11.5vw'};text-align:center">${img(D(x.id))}<br>#${x.rank}${x.tied?' (delad)':''} ${x.id.toUpperCase()}<br>${x.distance.toFixed(3)}</div>`;
+ if(S.phase==='top5'){
+  layout('t5',REF+`<div><div class="sub" style="margin:0 0 2vh">TOPP 5 — LÄGST DISTANS</div><div style="display:flex;gap:1vw">${S.top5.map(x=>card(x)).join('')}</div></div>`);
+  $('l').textContent='TOP 5';
+ }
+ if(S.phase==='deviant'){
+  layout('dv',REF+`<div><div class="sub" style="margin:0 0 2vh">MEST AVVIKANDE</div>${card(S.deviant,true)}</div>`);
+  $('l').textContent='LARGEST DEVIATION';
+ }
+ if(S.phase==='gallery'){
+  const r=S.ranking, cols=Math.ceil(Math.sqrt(r.length*1.9));
+  layout('ga',`<div style="display:flex;gap:2vw;align-items:center;width:94vw">${ref('min(32vh,18vw)')}
+   <div class="it" style="flex:1;display:grid;grid-template-columns:repeat(${cols},1fr);gap:.6vw;font-size:${Math.max(1,2.2-cols*.12)}vh">${r.map(x=>`<div style="text-align:center">${img(D(x.id))}#${x.rank}</div>`).join('')}</div></div>`);
+  $('l').textContent='RANKING — '+r.length+' BIDRAG';
  }
 }
 // snöfall: bara dekor, av vid reduced-motion
@@ -109,5 +118,10 @@ function snow(){ requestAnimationFrame(snow); if(RM||!S||!S.ready||S.phase==='st
  while(fl.length<90)fl.push({x:Math.random()*sc.width,y:Math.random()*sc.height,r:1+Math.random()*2.5,v:.3+Math.random()*.9,d:Math.random()*6});
  sg.clearRect(0,0,sc.width,sc.height); sg.fillStyle='rgba(255,255,255,.55)';
  for(const f of fl){f.y+=f.v;f.d+=.01;f.x+=Math.sin(f.d)*.4;if(f.y>sc.height){f.y=-5;f.x=Math.random()*sc.width}sg.beginPath();sg.arc(f.x,f.y,f.r,0,7);sg.fill()}}
+// Tangentstyrning (fönstret måste ha fokus). Ingen reset här för att undvika olyckor.
+const KEYS={' ':'advance',ArrowRight:'advance',ArrowLeft:'back',p:'pause_toggle',P:'pause_toggle'};
+addEventListener('keydown',async e=>{ const a=KEYS[e.key]; if(!a)return; e.preventDefault();
+ const act=a==='pause_toggle'?(S&&S.running?'pause':'resume'):(a==='advance'&&S&&S.phase==='standby'?'start':a);
+ S=await (await fetch('/api/show/'+act,{method:'POST'})).json();t0=performance.now()});
 poll();frame();snow();
 </script>

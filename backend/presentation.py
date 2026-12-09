@@ -2,11 +2,13 @@
 import hashlib
 import time
 
-PHASES = ["standby", "composite", "identify", "narrowing", "reveal", "result"]
+# Uppbyggnaden (composite → narrowing) går på timer; från och med reveal styr arrangören varje steg själv.
+PHASES = ["standby", "composite", "identify", "narrowing", "reveal", "top5", "deviant", "gallery"]
+P = {n: i for i, n in enumerate(PHASES)}
 
 
 def durations(n: int) -> dict:
-    return {"composite": 7, "identify": min(24, max(6, n * 0.3)), "narrowing": 5, "reveal": 4}
+    return {"composite": 7, "identify": min(24, max(6, n * 0.3)), "narrowing": 5}
 
 
 class Presentation:
@@ -36,10 +38,10 @@ class Presentation:
             self.base, self.since = self.elapsed(), None
         elif action == "resume" and self.i > 0 and self.since is None:
             self.since = now
-        elif action == "advance":
+        elif action in ("advance", "back"):
             running = self.since is not None or self.i == 0
-            self.i, self.base = min(self.i + 1, len(PHASES) - 1), 0.0
-            self.since = now if running else None
+            self.i, self.base = max(0, min(self.i + (1 if action == "advance" else -1), len(PHASES) - 1)), 0.0
+            self.since = now if running and self.i > 0 else None
         elif action == "replay":
             self.reset()
             self.act("start", n)
@@ -60,11 +62,16 @@ def view(p: Presentation, result: dict | None) -> dict:
     phase = PHASES[p.i]
     out = {"ready": True, "phase": phase, "running": p.since is not None, "elapsed": p.elapsed(),
            "duration": durations(n).get(phase), "n": n, "order": order if p.i >= 1 else []}
-    if p.i >= 3:  # kandidater i showordning, inte rankingordning
+    if p.i >= P["narrowing"]:  # kandidater i showordning, inte rankingordning
         top = {r["id"] for r in sorted(rk, key=lambda r: (r["rank"], r["id"]))[:5]}
         out["candidates"] = [i for i in order if i in top]
-    if p.i >= 4:
+    slim = lambda r: {k: r[k] for k in ("id", "rank", "distance", "tied")}
+    if p.i >= P["reveal"]:
         out["winners"] = [{"id": r["id"], "distance": r["distance"]} for r in rk if r["rank"] == 1]
-    if p.i >= 5:
-        out["ranking"] = [{k: r[k] for k in ("id", "rank", "distance", "tied")} for r in rk]
+    if p.i >= P["top5"]:
+        out["top5"] = [slim(r) for r in sorted(rk, key=lambda r: (r["rank"], r["id"]))[:5]]
+    if p.i >= P["deviant"]:
+        out["deviant"] = slim(max(rk, key=lambda r: (r["distance"], r["id"])))
+    if p.i >= P["gallery"]:
+        out["ranking"] = [slim(r) for r in rk]
     return out
