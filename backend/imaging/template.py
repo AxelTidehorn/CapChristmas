@@ -46,13 +46,25 @@ def _card_body() -> str:
     ix, iy, iw, ih = fx + 7, fy + 7, fw - 14, fh - 14
     flakes = "".join(_holly(x, y, d) for x, y, d in [(fx + 3.5, fy + 3.5, 45), (fx + fw - 3.5, fy + 3.5, 135), (fx + fw - 3.5, fy + fh - 3.5, 225), (fx + 3.5, fy + fh - 3.5, 315)])
     mid = "".join(_flake(x, y, 1.5) for x, y in [(cx, fy + 3.5), (cx, fy + fh - 3.5), (fx + 3.5, fy + fh / 2), (fx + fw - 3.5, fy + fh / 2)])
+    o, e = 3.5, 10.5   # bandets inställning från ramen, och var de raka bitarna börjar (efter hörnprydnaden)
+    lines = [((fx + e, fy + o), (fx + fw - e, fy + o)), ((fx + e, fy + fh - o), (fx + fw - e, fy + fh - o)),
+             ((fx + o, fy + e), (fx + o, fy + fh - e)), ((fx + fw - o, fy + e), (fx + fw - o, fy + fh - e))]
+    spots = [(cx, fy + o), (cx, fy + fh - o), (fx + o, fy + fh / 2), (fx + fw - o, fy + fh / 2)]
+    dots = []
+    for (x0, y0), (x1, y1) in lines:
+        n = round(((x1 - x0) ** 2 + (y1 - y0) ** 2) ** .5 / 4)
+        for k in range(n + 1):
+            x, y = x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n
+            if all((x - a) ** 2 + (y - b) ** 2 > 3.6 ** 2 for a, b in spots):  # inte under snöflingorna
+                dots.append(f'<circle cx="{x:.2f}" cy="{y:.2f}" r=".6"/>')
+    dots = f'<g fill="#000">{"".join(dots)}</g>'
     return f'''<g fill="#000">{"".join(_marker_rects(i, *xy) for i, xy in MARKERS.items())}</g>
 {_rule(cx, 10.5, 46)}
 <text x="{cx}" y="17.5" text-anchor="middle" font-size="4.6" font-style="italic" letter-spacing=".4" fill="#000">rita din tomte inuti ramen</text>
 {_rule(cx, 21.5, 46)}
 <rect x="{fx}" y="{fy}" width="{fw}" height="{fh}" rx="9" fill="none" stroke="#000" stroke-width=".6"/>
 <rect x="{fx + 1.6}" y="{fy + 1.6}" width="{fw - 3.2}" height="{fh - 3.2}" rx="7.5" fill="none" stroke="#000" stroke-width=".2"/>
-<rect x="{fx + 3.5}" y="{fy + 3.5}" width="{fw - 7}" height="{fh - 7}" rx="5.5" fill="none" stroke="#000" stroke-width="1.2" stroke-dasharray="0.01 3.9" stroke-linecap="round"/>
+{dots}
 <rect x="{ix}" y="{iy}" width="{iw}" height="{ih}" rx="3" fill="none" stroke="#000" stroke-width=".35"/>
 {flakes}{mid}
 <text x="{nx}" y="{ny - 1.6}" font-size="3.2" font-style="italic" fill="#000">Namn:</text>
