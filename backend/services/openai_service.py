@@ -23,7 +23,8 @@ class Settings:
 INSTRUCTIONS = (
     "Du är en noggrann visuell analytiker. Du får en bild av en jultomte (en handritad teckning eller en genererad bild). "
     "Fyll i varje fält i schemat utifrån vad som faktiskt syns. Gissa inte vad som borde finnas; om något saknas, välj 'none' "
-    "eller 0. Numeriska fält är heltal 0–10 enligt fältbeskrivningen. Bedöm bara utseende, inte konstnärlig kvalitet."
+    "eller 0. Numeriska fält är heltal 0–100 enligt fältbeskrivningen. Alla som ritat har haft exakt samma ritmaterial: bedöm därför inte "
+    "vilket material som använts, utan hur skickligt tomten är ritad (skicklighet) och hur uppgiften har tolkats."
 )
 
 

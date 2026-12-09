@@ -5,9 +5,9 @@ FIELDS är enda sanningskällan: JSON-schemat, valideringen, profilen och distan
 import os
 from collections import Counter
 
-ALGO_VERSION = "2.2"
-ANALYSIS_PROMPT_VERSION = "analysis-3"
-GENERATION_PROMPT_VERSION = "generation-3"
+ALGO_VERSION = "2.3"
+ANALYSIS_PROMPT_VERSION = "analysis-4"
+GENERATION_PROMPT_VERSION = "generation-4"
 
 SCALE = "heltal 0–100"
 COLORS = ["red", "white", "black", "pink", "skin", "gray", "blue", "green", "yellow", "brown", "uncolored", "other"]
@@ -15,8 +15,9 @@ COLORS = ["red", "white", "black", "pink", "skin", "gray", "blue", "green", "yel
 FIELDS = {
     "figure_height":   ("num", None, 2, "andel av ritytans höjd som tomten tar (100 = hela höjden)"),
     "figure_width":    ("num", None, 2, "andel av ritytans bredd som tomten tar"),
-    "art_style":       ("enum", ["childlike_scribble", "simple_crayon", "colored_pencil", "marker_cartoon", "clean_vector_cartoon",
-                                 "detailed_illustration", "line_art_only", "other"], 3, "teckningens stil/skicklighetsnivå och medium"),
+    # Alla deltagare har samma ritmaterial: medium är medvetet INTE ett fält. Nivån avgörs av skicklighet och tolkning.
+    "skill_level":     ("num", None, 3, "ritskicklighet (0 = mycket barnslig/naiv, vinglig, fel proportioner; 100 = mycket skicklig och polerad)"),
+    "stylization":     ("enum", ["realistic", "cartoon", "simplified_iconic", "abstract", "other"], 2, "hur uppgiften tolkats: realistisk, tecknad serie, förenklad/ikonisk, abstrakt"),
     "line_style":      ("enum", ["shaky", "even", "sketchy", "bold"], 1, "linjernas karaktär"),
     "detail_level":    ("num", None, 2, "detaljrikedom (0 = några få enkla former, 100 = mycket detaljerad med skuggning/textur)"),
     "fill_style":      ("enum", ["outline_only", "partly_colored", "fully_colored", "shaded"], 1, "hur mycket som är färglagt"),
@@ -100,8 +101,7 @@ NEAR_COLOR = _near(("red", "pink", .5), ("red", "brown", .3), ("white", "gray", 
                    ("skin", "white", .4), ("skin", "uncolored", .4), ("white", "uncolored", .3), ("blue", "green", .2), ("brown", "yellow", .2))
 NEAR = {
     "body_shape": _near(("narrow", "medium", .5), ("medium", "round", .5)),
-    "art_style": _near(("childlike_scribble", "simple_crayon", .5), ("simple_crayon", "colored_pencil", .4), ("marker_cartoon", "clean_vector_cartoon", .6),
-                       ("colored_pencil", "detailed_illustration", .4), ("clean_vector_cartoon", "detailed_illustration", .3), ("line_art_only", "childlike_scribble", .2)),
+    "stylization": _near(("realistic", "cartoon", .4), ("cartoon", "simplified_iconic", .5), ("simplified_iconic", "abstract", .3)),
     "line_style": _near(("shaky", "sketchy", .5), ("even", "bold", .4)),
     "fill_style": _near(("partly_colored", "fully_colored", .5), ("fully_colored", "shaded", .5), ("outline_only", "partly_colored", .3)),
     "pose": _near(("arms_up", "one_arm_raised", .5), ("arms_down", "holding_item", .3), ("one_arm_raised", "holding_item", .3)),
@@ -165,11 +165,12 @@ def quality_check(prof: dict, ref: dict, threshold: float | None = None) -> dict
 
 _lvl = lambda v, words: words[min(len(words) - 1, int(v / 100 * len(words)))]
 _COL = {"uncolored": "left uncolored", "skin": "peach skin-tone", "other": "unusual color"}
-_STYLE = {"childlike_scribble": "a naive childlike drawing by a non-artist: wobbly uneven lines, very simple shapes, slightly off proportions",
-          "simple_crayon": "a simple crayon drawing with thick waxy strokes", "colored_pencil": "a coloured-pencil drawing with visible hatching",
-          "marker_cartoon": "a marker cartoon with bold outlines and flat colors", "clean_vector_cartoon": "a clean flat vector-style cartoon",
-          "detailed_illustration": "a detailed illustration with shading and texture", "line_art_only": "a plain black pen line drawing",
-          "other": "a hand drawing"}
+_SKILL = ["a very childlike, naive drawing by someone who can barely draw: wobbly lines, crude shapes, off proportions",
+          "a clumsy amateur drawing with uneven lines and slightly off proportions", "an average amateur drawing",
+          "a competent, confident drawing", "a skilled, polished drawing with accurate proportions"]
+_STYL = {"realistic": "realistic proportions", "cartoon": "a cartoon interpretation", "simplified_iconic": "a simplified, iconic interpretation",
+         "abstract": "an abstract interpretation", "other": "an unusual interpretation"}
+MEDIUM = os.getenv("DRAWING_MEDIUM", "colored pencils on white paper")  # fast för alla deltagare, därför ingen del av analysen
 _LINE = {"shaky": "shaky, uneven lines", "even": "even, clean lines", "sketchy": "loose, sketchy lines", "bold": "thick, bold outlines"}
 _FILL = {"outline_only": "outlines only, no colouring", "partly_colored": "only partly coloured in, leaving some areas uncoloured",
          "fully_colored": "fully coloured in", "shaded": "coloured with shading"}
@@ -191,7 +192,7 @@ def image_prompt(p: dict) -> str:
     beard = "no beard" if p["beard_shape"] == "none" else f"a {ln()} {c('beard_color')} {p['beard_shape'].replace('_', ' ')} beard"
     extras = [t for k, t in [("has_belt", "a belt"), ("has_boots", "boots"), ("has_sack", "a sack of gifts")] if p[k]]
     return " ".join([
-        f"A single Santa Claus drawn as {_STYLE[p['art_style']]}, with {_LINE[p['line_style']]}, {_FILL[p['fill_style']]}; "
+        f"A single Santa Claus drawn with {MEDIUM}: {_lvl(p['skill_level'], _SKILL)}; {_STYL[p['stylization']]}, with {_LINE[p['line_style']]}, {_FILL[p['fill_style']]}; "
         f"{_lvl(p['detail_level'], ['extremely minimal', 'minimal', 'moderately detailed', 'detailed', 'highly detailed'])} overall.",
         f"The {p['body_shape']}-bodied figure fills about {round(p['figure_height'])}% of the image height and {round(p['figure_width'])}% of its width, "
         f"with a {c('coat_color')} coat, {_POSE[p['pose']]}.",
@@ -200,5 +201,5 @@ def image_prompt(p: dict) -> str:
         f"Palette limited to about {max(1, round(p['color_count'] / 10))} colors." + (f" Also drawn: {', '.join(extras)}." if extras else " No belt, boots or sack."),
         ("Background: a simple drawn background or ground on white paper, no vignette, no glow, no border, no text." if p["has_background"] else
          "Background: completely flat plain white paper filling the whole image, no vignette, no glow, no shadow, no border, no frame, no text, no scenery."),
-        "Follow these averaged traits faithfully, including the imperfections of the style; do not idealize or polish the drawing.",
+        "Follow these averaged traits faithfully, including the imperfections implied by the skill level; do not idealize or polish the drawing.",
     ])

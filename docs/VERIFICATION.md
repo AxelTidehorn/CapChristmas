@@ -25,12 +25,19 @@ Verifierar vår logik, inte OpenAI-modellernas beteende:
 
 ## Genereringsprompten fördjupad (ALGO 2.2, generation-3)
 Problem: tre mycket olika underlag (enkla / detaljerade / nisse) gav nästan identiska bilder (polerad färgpenna, armar nedåt). Orsaker och åtgärd:
-- Schemat saknade stilaxeln → nya fält `art_style`, `line_style`, `detail_level`, `fill_style`, `pose` (ingår även i distansen, vikt 3/1/2/1/1).
+- Schemat saknade stilaxeln → nya fält (ingår i distansen). **Rättat i ALGO 2.3, se nedan:** första versionen hade `art_style` (medium), vilket är fel eftersom alla deltagare har samma ritmaterial.
 - Prompten låste stilen och använde `x/100`-tal som bildmodellen ignorerar → tal blir ord ("tiny … huge", "very short … reaching the belt"), stilen byggs ur stilfälten.
 - "No background." gav mörk bakgrund med sken i 3 av 3 körningar → ersatt av uttryckligt "flat plain white paper, no vignette, no glow …" (följer profilens `has_background`).
 Efter: samma tre underlag ger tre tydligt olika bilder (barnslig kritteckning med armar uppåt / färgpennstomte / lång nisse), vit bakgrund, pose och proportioner följer profilen. Den "detaljerade" delmängden blev en liten rund tomte med paket, alltså ett medel av en splittrad grupp ger udda resultat.
 Två nya fullkörningar (samma 15 bilder, samma deltagaranalyser, bara referensen genererad om): QC OK (0.159 / 0.142), men **vinnaren byter fortfarande** (`09_dancing_cartoon_santa` → `12_santa_with_gift_sack`). Analysen av den genererade bilden är brusig på storleksfälten (`figure_height` bedömdes som 8 i ena körningen, 74 i den andra, för i stort sett samma bild). Bättre prompt löste alltså variationen mellan underlag men inte instabiliteten i referensens analys.
 
+## Medium borttaget som analysaxel (ALGO 2.3, analysis-4, generation-4)
+Alla deltagare har samma ritmaterial, så nivån avgörs av skicklighet och tolkning, inte medium. Testfilerna (15 AI-bilder) varierar däremot i medium, vilket är orealistiskt.
+- `art_style` borttaget. Nya fält: `skill_level` (0–100, vikt 3) och `stylization` (realistic / cartoon / simplified_iconic / abstract, vikt 2). Analysinstruktionen säger uttryckligen att materialet ska ignoreras.
+- Mediet i genereringen är en fast inställning: `DRAWING_MEDIUM` (standard "colored pencils on white paper", **gissat** — sätt det till det material som faktiskt används på festen). Prompten beskriver skicklighet i ord ("a very childlike, naive drawing …" … "a skilled, polished drawing …").
+- Live-körning, 15 bilder: de två barnsliga teckningarna får `skill_level` 34 och `simplified_iconic` och hamnar näst sist/sist (0,39 och 0,48). Övriga får 65–88 (i stort sett polerade AI-serietecknade bilder), så skicklighetsskalan är bara prövad i den ena änden. QC OK (0,113).
+- Testmaterialet täcker därför inte det verkliga spannet; en testmängd med **samma medium** och kontrollerad variation i skicklighet/tolkning behövs.
+
 ## Fortfarande ej verifierat
-- Riktiga deltagarteckningar (handritade, fotograferade), kostnad i USD (priser saknas), tröskel och vikter (gissningar).
-- Stabilisering genom flera referensbilder och/eller upprepade analyser av referensen med medelvärde (föreslaget, ej byggt).
+- Riktiga deltagarteckningar, kostnad i USD (priser saknas), tröskel och vikter (gissningar).
+- Stabilitet i vinnaren (se ovan): flera/upprepade analyser av referensen är föreslaget men ej byggt; efter 2.3 är bara en körning gjord.

@@ -226,3 +226,12 @@ def test_show_api_requires_lock_and_reads_locked_result(tmp_path, monkeypatch):
     assert t.post("/api/show/start").json()["phase"] == "composite"
     assert t.post("/api/show/nonsens").status_code == 404
     assert t.get("/show").status_code == 200 and b"MATCH FOUND" in t.get("/show").content
+
+
+def test_medium_is_fixed_not_analysed_and_skill_drives_prompt():
+    assert "art_style" not in features.FIELDS and "skill_level" in features.FIELDS and "stylization" in features.FIELDS
+    lo, hi = features.image_prompt(base_features(skill_level=5)), features.image_prompt(base_features(skill_level=95))
+    assert "childlike" in lo and "polished" in hi and features.MEDIUM in lo and features.MEDIUM in hi
+    for w in ("crayon", "marker", "vector"):  # inget annat medium än den fasta inställningen får smyga in
+        assert w not in lo.lower() and w not in hi.lower()
+    assert features.distance(base_features(skill_level=10), base_features(skill_level=90)) > 0.02

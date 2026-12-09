@@ -4,7 +4,7 @@ Koden: `backend/pipeline.py` (logiken), `backend/app.py` (API), `backend/static/
 ## Kör
 ```bash
 pip install -r backend/requirements.txt
-export OPENAI_API_KEY=sk-...          # valfritt: OPENAI_VISION_MODEL, OPENAI_IMAGE_MODEL, OPENAI_REASONING_EFFORT
+export OPENAI_API_KEY=sk-...          # valfritt: OPENAI_VISION_MODEL, OPENAI_IMAGE_MODEL, OPENAI_REASONING_EFFORT, DRAWING_MEDIUM
 cd backend && uvicorn app:app --port 8000
 ```
 Öppna http://127.0.0.1:8000 → ladda upp teckningar → Analysera → "Avslöja".
