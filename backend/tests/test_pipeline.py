@@ -1,3 +1,4 @@
+"""MOCKTESTER: fejkad OpenAI-klient. Verifierar vår logik, inte OpenAI-modellernas beteende (se tests/test_live.py)."""
 import base64, io, json, os, sys, time
 from types import SimpleNamespace as NS
 
@@ -12,36 +13,37 @@ from services.openai_service import OpenAIService, Settings
 def base_features(**over):
     f = {}
     for k, (t, spec, _, _) in features.FIELDS.items():
-        f[k] = 5 if t == "num" else (spec[0] if t == "enum" else False)
+        f[k] = 50 if t == "num" else (spec[0] if t == "enum" else False)
     f.update(over)
     return f
 
 
 class FakeClient:
-    """Fejk av Responses/Images-API. Beskrivning ur bildens gråton: nose_size = ljushet/25.5. Genererad bild är mellangrå."""
-    def __init__(self, bad_first=False):
-        self.analyses, self.generated_prompt, self.bad = [], None, bad_first
+    """nose_size = bildens ljushet i 0–100; genererad bild har gråton `gen_shade`."""
+    def __init__(self, bad_first=False, gen_shade=128):
+        self.lums, self.kwargs, self.prompts, self.bad, self.gen_shade = [], [], [], bad_first, gen_shade
         self.responses = NS(create=self._resp)
         self.images = NS(generate=self._gen)
 
     def _resp(self, **kw):
         assert kw["text"]["format"]["strict"] and kw["text"]["format"]["schema"] == features.schema()
+        self.kwargs.append(kw)
         url = kw["input"][0]["content"][1]["image_url"]
         lum = Image.open(io.BytesIO(base64.b64decode(url.split(",")[1]))).convert("L").getpixel((0, 0))
-        self.analyses.append(lum)
+        self.lums.append(lum)
         if self.bad:
             self.bad = False
-            return NS(output_text="{}")
-        return NS(output_text=json.dumps(base_features(nose_size=round(lum / 25.5))))
+            return NS(output_text="{}", usage=NS(input_tokens=10, output_tokens=1))
+        return NS(output_text=json.dumps(base_features(nose_size=round(lum / 255 * 100))), usage=NS(input_tokens=1000, output_tokens=200))
 
     def _gen(self, **kw):
-        self.generated_prompt = kw["prompt"]
-        buf = io.BytesIO(); Image.new("RGB", (16, 16), (128,) * 3).save(buf, "PNG")
-        return NS(data=[NS(b64_json=base64.b64encode(buf.getvalue()).decode())])
+        self.prompts.append(kw["prompt"])
+        buf = io.BytesIO(); Image.new("RGB", (16, 16), (self.gen_shade,) * 3).save(buf, "PNG")
+        return NS(data=[NS(b64_json=base64.b64encode(buf.getvalue()).decode())], usage=NS(input_tokens=100, output_tokens=4000))
 
 
 def svc(**kw):
-    return OpenAIService(FakeClient(**kw), Settings(temperature="0"))
+    return OpenAIService(FakeClient(**kw), Settings())
 
 
 def make_drawings(tmp_path, shades):
@@ -51,66 +53,123 @@ def make_drawings(tmp_path, shades):
     return d
 
 
+# ---------- konfiguration ----------
+
+def test_settings_defaults_and_env(monkeypatch):
+    s = Settings()
+    assert (s.vision_model, s.image_model, s.reasoning_effort) == ("gpt-6.2-sol", "gpt-image-2.6-sunburst", "low")
+    monkeypatch.setenv("OPENAI_VISION_MODEL", "x"); monkeypatch.setenv("OPENAI_IMAGE_MODEL", "y"); monkeypatch.setenv("OPENAI_REASONING_EFFORT", "")
+    s = Settings()
+    assert (s.vision_model, s.image_model) == ("x", "y")
+
+
+def test_responses_call_has_reasoning_and_no_temperature(tmp_path):
+    v = svc(); v.analyze(make_drawings(tmp_path, [100])["t00"])
+    kw = v.client.kwargs[0]
+    assert "temperature" not in kw and kw["reasoning"] == {"effort": "low"} and kw["model"] == "gpt-6.2-sol"
+    v2 = OpenAIService(FakeClient(), Settings(reasoning_effort="")); v2.analyze(make_drawings(tmp_path, [100])["t00"])
+    assert "reasoning" not in v2.client.kwargs[0]
+
+
+def test_usage_is_tracked(tmp_path):
+    v = svc(); v.analyze(make_drawings(tmp_path, [100])["t00"]); v.generate("p")
+    assert v.usage["vision_calls"] == 1 and v.usage["vision_input_tokens"] == 1000 and v.usage["image_output_tokens"] == 4000
+
+
+# ---------- matchning ----------
+
 def test_profile_mean_mode_majority():
-    a = [base_features(nose_size=2, hat_shape="round", has_belt=True), base_features(nose_size=4, hat_shape="round", has_belt=True),
-         base_features(nose_size=9, hat_shape="none", has_belt=False)]
+    a = [base_features(nose_size=20, hat_shape="round", has_belt=True), base_features(nose_size=40, hat_shape="round", has_belt=True),
+         base_features(nose_size=90, hat_shape="none", has_belt=False)]
     p = features.profile(a)
-    assert p["nose_size"] == 5 and p["hat_shape"] == "round" and p["has_belt"] is True
+    assert p["nose_size"] == 50 and p["hat_shape"] == "round" and p["has_belt"] is True
 
 
 def test_distance_properties_and_validation():
-    a, b = base_features(), base_features(nose_size=10, beard_shape="none")
+    a, b = base_features(), base_features(nose_size=100, beard_shape="none")
     assert features.distance(a, a) == 0 and features.distance(a, b) == features.distance(b, a) > 0
-    with pytest.raises(ValueError):
-        features.validate({**a, "nose_size": 11})
-    with pytest.raises(ValueError):
-        features.validate({**a, "extra": 1})
-    assert features.image_prompt(features.profile([a, b]))  # renderar utan fel
+    for bad in ({**a, "nose_size": 101}, {**a, "extra": 1}):
+        with pytest.raises(ValueError):
+            features.validate(bad)
+    assert features.image_prompt(features.profile([a, b]))
 
 
-def test_rank_tiebreak_stable():
-    ref = base_features()
-    r = features.rank({"b": base_features(), "a": base_features(), "c": base_features(nose_size=0)}, ref)
-    assert [x["id"] for x in r] == ["a", "b", "c"]
+def test_graded_distance_is_finer_than_binary():
+    ref = base_features(hat_shape="pointed_drooping", hat_color="red")
+    assert 0 < features.distance(base_features(hat_shape="pointed_straight", hat_color="red"), ref) \
+             < features.distance(base_features(hat_shape="none", hat_color="red"), ref)
+    assert features.distance(base_features(hat_color="pink"), ref) < features.distance(base_features(hat_color="blue"), ref)
+    assert features.distance(base_features(nose_size=51), base_features()) < features.distance(base_features(nose_size=60), base_features())
+    for k, pairs in features.NEAR.items():  # tabellerna får bara referera till giltiga värden
+        assert all(v in features.FIELDS[k][1] for p in pairs for v in p)
+    assert all(v in features.COLORS for p in features.NEAR_COLOR for v in p)
 
 
-def test_pipeline_ranks_against_analysed_generated_image(tmp_path):
-    # nose_size från ljushet: 255→10, 153→6, 51→2, 0→0. Genererad referens (gråton 128) analyseras till nose_size 5.
-    s = svc()
-    d = make_drawings(tmp_path, [255, 153, 51, 0])
-    res = pipeline.run(s, d, str(tmp_path))
-    assert (tmp_path / "average_ai.png").exists() and (tmp_path / "average_pixel.png").exists()
-    ref = res["average_ai"]["features"]
-    assert ref["nose_size"] == 5  # referensen är analysen av den GENERERADE bilden …
-    assert res["profile"]["nose_size"] == 4.5  # … inte profilens medelvärde (4.5)
-    assert [r["id"] for r in res["ranking"]] == ["t01", "t02", "t00", "t03"]
-    assert res["ranking"][0]["distance"] < res["ranking"][-1]["distance"]
-    assert len(s.client.analyses) == 5  # 4 teckningar + 1 genererad
-    assert "Nose:" in s.client.generated_prompt
-    # reproducerbar: ranking är ren funktion av sparade analyser
-    again = features.rank({r["id"]: r["features"] for r in res["ranking"]}, ref)
-    assert [r["id"] for r in again] == [r["id"] for r in res["ranking"]]
-    assert res["method"]["models"]["vision_model"] and res["method"]["algo_version"]
+def test_exact_ties_share_rank():
+    r = features.rank({"b": base_features(), "a": base_features(), "c": base_features(nose_size=0), "d": base_features(nose_size=100)}, base_features())
+    assert [(x["id"], x["rank"], x["tied"]) for x in r] == [("a", 1, True), ("b", 1, True), ("c", 3, True), ("d", 3, True)]
+    assert features.rank({"a": base_features(), "b": base_features(nose_size=10)}, base_features())[1]["rank"] == 2
+
+
+# ---------- kvalitetskontroll ----------
+
+def test_quality_check_flags_drift_and_names_fields():
+    prof = base_features()
+    assert features.quality_check(prof, prof)["ok"]
+    qc = features.quality_check(prof, base_features(hat_shape="none", beard_shape="none", nose_shape="none", body_shape="other", nose_size=0), threshold=0.05)
+    assert not qc["ok"] and qc["worst_fields"][0]["field"] in {"hat_shape", "beard_shape", "nose_shape", "body_shape"}
+
+
+# ---------- pipeline ----------
+
+def test_draft_then_lock_ranks_against_analysed_generated_image(tmp_path):
+    v = svc()
+    d = make_drawings(tmp_path, [255, 153, 51, 0])  # nose_size 100, 60, 20, 0; profil 45; genererad bild 128 → 50
+    draft = pipeline.build_draft(v, d, str(tmp_path))
+    assert draft["average_ai"]["features"]["nose_size"] == 50 and draft["profile"]["nose_size"] == 45
+    assert "ranking" not in draft and (tmp_path / "average_ai.png").exists() and (tmp_path / "average_pixel.png").exists()
+    assert len(v.client.lums) == 5 and "Nose:" in v.client.prompts[0]
+    res = pipeline.lock(str(tmp_path))
+    assert [r["id"] for r in res["ranking"]] == ["t01", "t02", "t00", "t03"]  # |60-50|<|20-50|<|100-50|<|0-50| → 10,30,50,50
+    assert res["ranking"][2]["rank"] == res["ranking"][3]["rank"] == 3 and res["ranking"][2]["tied"]
+    assert res["method"]["usage"]["vision_calls"] == 5 and res["method"]["algo_version"] and "analyses" not in res
+
+
+def test_regenerate_reuses_participant_analyses(tmp_path):
+    v = svc(); d = make_drawings(tmp_path, [200, 100])
+    pipeline.build_draft(v, d, str(tmp_path)); calls = len(v.client.lums)
+    v.client.gen_shade = 30
+    draft = pipeline.regenerate(v, str(tmp_path))
+    assert draft["attempt"] == 2 and len(v.client.lums) == calls + 1  # bara den nya bilden analyseras
+    assert draft["average_ai"]["features"]["nose_size"] == 12 and (tmp_path / "average_ai_attempt1.png").exists()
 
 
 def test_analysis_cache_makes_rerun_free(tmp_path):
-    s = svc(); d = make_drawings(tmp_path, [200, 100])
-    pipeline.run(s, d, str(tmp_path)); n = len(s.client.analyses)
-    pipeline.run(s, d, str(tmp_path))
-    assert len(s.client.analyses) == n + 1  # bara genererade bilden analyseras om
+    v = svc(); d = make_drawings(tmp_path, [200, 100])
+    pipeline.build_draft(v, d, str(tmp_path)); n = len(v.client.lums)
+    pipeline.build_draft(v, d, str(tmp_path))
+    assert len(v.client.lums) == n + 1
 
 
 def test_retry_on_invalid_model_output(tmp_path):
-    s = svc(bad_first=True); p = make_drawings(tmp_path, [100])["t00"]
-    assert s.analyze(p)["nose_size"] == 4 and len(s.client.analyses) == 2
+    v = svc(bad_first=True)
+    assert v.analyze(make_drawings(tmp_path, [100])["t00"])["nose_size"] == 39 and len(v.client.lums) == 2
 
 
-def test_api_end_to_end(tmp_path, monkeypatch):
+def test_api_flow_draft_regenerate_lock(tmp_path, monkeypatch):
     monkeypatch.setenv("CAPXMAS_DATA", str(tmp_path))
     import app as appmod
     from fastapi.testclient import TestClient
-    monkeypatch.setattr(appmod, "get_service", svc)
+    shared = svc()
+    monkeypatch.setattr(appmod, "get_service", lambda: shared)
     t = TestClient(appmod.app)
+
+    def wait():
+        for _ in range(100):
+            if t.get("/api/status").json()["state"] != "running": break
+            time.sleep(0.05)
+        assert t.get("/api/status").json()["state"] == "done", t.get("/api/status").json()
+
     files = []
     for n in range(3):
         buf = io.BytesIO(); Image.new("RGB", (40, 40), (n * 80,) * 3).save(buf, "PNG")
@@ -118,11 +177,14 @@ def test_api_end_to_end(tmp_path, monkeypatch):
     files.append(("files", ("bad.png", b"nope", "image/png")))
     r = t.post("/api/drawings", files=files).json()
     assert len(r["saved"]) == 3 and r["rejected"][0]["file"] == "bad.png"
-    assert t.post("/api/analyze").status_code == 200
-    for _ in range(50):
-        if t.get("/api/status").json()["state"] != "running": break
-        time.sleep(0.1)
-    assert t.get("/api/status").json()["state"] == "done", t.get("/api/status").json()
+    assert t.post("/api/analyze").status_code == 200; wait()
+    assert t.get("/api/result").status_code == 404  # ingen ranking före låsning
+    d = t.get("/api/draft").json()
+    assert d["attempt"] == 1 and "ranking" not in d and not d["locked"]
+    assert t.post("/api/regenerate").status_code == 200; wait()
+    assert t.get("/api/draft").json()["attempt"] == 2
+    assert t.post("/api/lock").json()["n"] == 3
+    assert len(t.get("/api/result").json()["ranking"]) == 3 and t.get("/api/draft").json()["locked"]
+    assert t.post("/api/regenerate").status_code == 409  # låst
     assert t.get("/api/average_ai.png").status_code == 200 and t.get("/api/average_pixel.png").status_code == 200
-    assert len(t.get("/api/result").json()["ranking"]) == 3
     assert t.get("/api/drawings/..%2Fx").status_code == 404

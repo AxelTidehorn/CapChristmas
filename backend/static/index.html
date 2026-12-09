@@ -29,7 +29,10 @@
 <div class="sec hide" id="act1">
  <h2 style="text-align:center">Så här ser den genomsnittliga tomten ut</h2>
  <div class="big"><figure><img id="avg1"></figure></div>
- <p style="text-align:center"><button id="reveal">Avslöja vem som ritade den mest genomsnittliga</button></p>
+ <p id="qc"></p><details id="qcd"><summary>Avvikelser mellan profil och bild</summary><pre id="qcw"></pre></details>
+ <p style="text-align:center"><button id="regen" style="background:#555">Generera om referensbilden</button>
+ <button id="lock">Lås referensen</button>
+ <button id="reveal" class="hide">Avslöja vem som ritade den mest genomsnittliga</button></p>
 </div>
 
 <div class="sec hide" id="act2">
@@ -39,7 +42,7 @@
   <figure><img id="win"><figcaption id="wincap"></figcaption></figure>
  </div>
  <h3>Ranking (lägst distans vinner)</h3><table id="rank"></table>
- <p style="color:#9aa4b2">Distans = viktat medel (0–1) av skillnader i extraherade egenskaper (proportioner, mössa, ansikte, ögon, näsa, skägg, färger m.m.) mellan teckningen och Genomsnittstomten. Båda analyseras av en bildmodell med samma schema; själva rankingen är ren beräkning, modellen väljer ingen vinnare.</p>
+ <p style="color:#9aa4b2">Distans = viktat medel (0–1) av skillnader i extraherade egenskaper (proportioner, mössa, ansikte, ögon, näsa, skägg, färger m.m.) mellan teckningen och Genomsnittstomten. Exakt lika distans ger delad placering. Båda analyseras av en bildmodell med samma schema; själva rankingen är ren beräkning, modellen väljer ingen vinnare.</p>
  <details><summary>Diagnostik: pixelmedelbild (ej officiell)</summary><img id="pix" style="height:200px;background:#fff"></details>
 </div>
 
@@ -64,13 +67,26 @@ async function poll(){
  if(s.state==='running')return setTimeout(poll,1000);
  $('go').disabled=false;
  if(s.state==='failed')return $('err').textContent=s.error;
- $('avg1').src='/api/average_ai.png?'+Date.now();$('act1').classList.remove('hide');
+ showDraft();
 }
+async function showDraft(){
+ const d=await j('/api/draft');
+ $('avg1').src='/api/average_ai.png?'+Date.now();$('act1').classList.remove('hide');
+ $('qc').innerHTML=(d.qc.ok?'✅ Bilden stämmer med profilen':'⚠️ <b>Bilden avviker från profilen</b> — överväg att generera om')+` (avvikelse ${d.qc.distance.toFixed(3)}, gräns ${d.qc.threshold}, försök ${d.attempt})`;
+ $('qcw').textContent=d.qc.worst_fields.map(w=>`${w.field}: profil ${w.profile} → bild ${w.image}`).join('\n');
+ $('regen').classList.toggle('hide',d.locked);$('lock').classList.toggle('hide',d.locked);$('reveal').classList.toggle('hide',!d.locked);
+}
+$('regen').onclick=async()=>{
+ $('regen').disabled=true;$('bar').classList.remove('hide');
+ try{await j('/api/regenerate',{method:'POST'});poll()}catch(e){$('err').textContent=e.message}
+ $('regen').disabled=false;
+};
+$('lock').onclick=async()=>{if(confirm('Låsa referensen? Rankingen beräknas och kan inte ändras utan ny analys.')){await j('/api/lock',{method:'POST'});showDraft()}};
 $('reveal').onclick=async()=>{
- const {ranking}=await j('/api/result'),w=ranking[0];
+ const {ranking}=await j('/api/result'),w=ranking[0],ws=ranking.filter(r=>r.rank===1);
  $('avg2').src=$('avg1').src;$('win').src='/api/drawings/'+w.id;
- $('wincap').textContent=`${w.id} — distans ${w.distance.toFixed(3)}`;
- $('rank').innerHTML=ranking.map(r=>`<tr><td>#${r.rank}</td><td><img src="/api/drawings/${r.id}"></td><td>${r.id}</td><td>${r.distance.toFixed(3)}</td></tr>`).join('');
+ $('wincap').textContent=`${ws.map(r=>r.id).join(' och ')} — distans ${w.distance.toFixed(3)}`+(ws.length>1?' (delad förstaplats)':'');
+ $('rank').innerHTML=ranking.map(r=>`<tr><td>#${r.rank}${r.tied?' (delad)':''}</td><td><img src="/api/drawings/${r.id}"></td><td>${r.id}</td><td>${r.distance.toFixed(3)}</td></tr>`).join('');
  $('pix').src='/api/average_pixel.png';$('act1').classList.add('hide');$('act2').classList.remove('hide');
 };
 // återuppta efter omladdning
@@ -79,6 +95,6 @@ $('reveal').onclick=async()=>{
  const s=await j('/api/status');
  const r=await fetch('/api/result');
  if(s.state==='running'){$('bar').classList.remove('hide');poll()}
- else if(r.ok){$('avg1').src='/api/average_ai.png?'+Date.now();$('act1').classList.remove('hide')}
+ else if((await fetch('/api/draft')).ok){showDraft()}
 })();
 </script>

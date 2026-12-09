@@ -14,6 +14,7 @@ DRAW = DATA / "drawings"
 AVG = DATA / "average_ai.png"
 PIXAVG = DATA / "average_pixel.png"
 RESULT = DATA / "result.json"
+DRAFT = DATA / "draft.json"
 MAX_BYTES = 20 * 1024 * 1024
 DRAW.mkdir(parents=True, exist_ok=True)
 
@@ -63,30 +64,58 @@ def drawing(id: str):
     return FileResponse(p)
 
 
-@app.post("/api/analyze")
-def analyze():
-    d = drawings()
-    if len(d) < 2:
-        raise HTTPException(400, "Minst 2 teckningar krävs")
+def start_job(step: str, total: int, fn):
     with lock:
         if status["state"] == "running":
-            raise HTTPException(409, "Analys pågår redan")
-        status.update(state="running", step="Startar", done=0, total=len(d), error=None)
-    for p in (RESULT, AVG, PIXAVG):
-        p.unlink(missing_ok=True)
+            raise HTTPException(409, "Ett jobb pågår redan")
+        status.update(state="running", step=step, done=0, total=total, error=None)
 
     def job():
         try:
-            def prog(step, done, total):
-                status.update(step=step, done=done, total=total)
-            res = pipeline.run(get_service(), d, str(DATA), prog)
-            RESULT.write_text(json.dumps(res, ensure_ascii=False))
+            fn()
             status.update(state="done", step="Klar")
         except Exception as e:
             status.update(state="failed", error=f"{type(e).__name__}: {e}")
 
     threading.Thread(target=job, daemon=True).start()
     return status
+
+
+@app.post("/api/analyze")
+def analyze():
+    d = drawings()
+    if len(d) < 2:
+        raise HTTPException(400, "Minst 2 teckningar krävs")
+    for p in (RESULT, DRAFT, AVG, PIXAVG):
+        p.unlink(missing_ok=True)
+
+    def prog(step, done, total):
+        status.update(step=step, done=done, total=total)
+
+    return start_job("Startar", len(d), lambda: pipeline.build_draft(get_service(), d, str(DATA), prog))
+
+
+@app.post("/api/regenerate")
+def regenerate():
+    if not DRAFT.exists() or RESULT.exists():
+        raise HTTPException(409, "Ingen olåst referens att generera om")
+    return start_job("Genererar ny Genomsnittstomte", 1, lambda: pipeline.regenerate(get_service(), str(DATA)))
+
+
+@app.get("/api/draft")
+def draft():
+    """Referensbild + kvalitetskontroll för arrangören. Innehåller ingen ranking."""
+    if not DRAFT.exists():
+        raise HTTPException(404, "Ingen referens än")
+    d = json.loads(DRAFT.read_text())
+    return {"attempt": d["attempt"], "qc": d["qc"], "locked": RESULT.exists(), "average_ai_features": d["average_ai"]["features"]}
+
+
+@app.post("/api/lock")
+def lock_result():
+    if not DRAFT.exists():
+        raise HTTPException(409, "Ingen referens att låsa")
+    return {"ok": True, "n": len(pipeline.lock(str(DATA))["ranking"])}
 
 
 @app.get("/api/status")
@@ -97,7 +126,7 @@ def get_status():
 @app.get("/api/result")
 def result():
     if not RESULT.exists():
-        raise HTTPException(404, "Inget resultat än")
+        raise HTTPException(404, "Resultatet är inte låst än")
     return json.loads(RESULT.read_text())
 
 
@@ -117,7 +146,7 @@ def average_pixel():
 
 @app.delete("/api/session")
 def reset():
-    for p in [*DRAW.glob("*.jpg"), AVG, PIXAVG, RESULT, *(DATA / "analysis_cache").glob("*.json")]:
+    for p in [*DRAW.glob("*.jpg"), *DATA.glob("average_ai_attempt*.png"), AVG, PIXAVG, RESULT, DRAFT, *(DATA / "analysis_cache").glob("*.json")]:
         p.unlink(missing_ok=True)
     status.update(state="idle", step="", done=0, total=0, error=None)
     return {"ok": True}
