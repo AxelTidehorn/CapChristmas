@@ -39,9 +39,9 @@ def _card_body() -> str:
     flakes = "".join(_flake(x, y, 2.6) for x, y in [(fx + 3.5, fy + 3.5), (fx + fw - 3.5, fy + 3.5), (fx + 3.5, fy + fh - 3.5), (fx + fw - 3.5, fy + fh - 3.5)])
     mid = "".join(_flake(x, y, 1.6) for x, y in [(cx, fy + 3.5), (cx, fy + fh - 3.5), (fx + 3.5, fy + fh / 2), (fx + fw - 3.5, fy + fh / 2)])
     return f'''<g fill="#000">{"".join(_marker_rects(i, *xy) for i, xy in MARKERS.items())}</g>
-<text x="{cx}" y="16" text-anchor="middle" font-size="8" font-weight="bold" letter-spacing="1.6" fill="#000">MEDELTOMTEN</text>
-{_rule(cx, 19.5, 46)}
-<text x="{cx}" y="24" text-anchor="middle" font-size="2.9" font-style="italic" fill="#000">rita din tomte inuti ramen</text>
+{_rule(cx, 10.5, 46)}
+<text x="{cx}" y="17.5" text-anchor="middle" font-size="4.6" font-style="italic" letter-spacing=".4" fill="#000">rita din tomte inuti ramen</text>
+{_rule(cx, 21.5, 46)}
 <rect x="{fx}" y="{fy}" width="{fw}" height="{fh}" rx="1.5" fill="none" stroke="#000" stroke-width="1.1"/>
 <rect x="{fx + 1.8}" y="{fy + 1.8}" width="{fw - 3.6}" height="{fh - 3.6}" fill="none" stroke="#000" stroke-width=".25"/>
 <rect x="{fx + 3.5}" y="{fy + 3.5}" width="{fw - 7}" height="{fh - 7}" fill="none" stroke="#000" stroke-width="2.2" stroke-dasharray="0.01 2.4" stroke-linecap="round"/>
